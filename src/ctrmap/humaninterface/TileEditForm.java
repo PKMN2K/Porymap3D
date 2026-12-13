@@ -7,7 +7,13 @@ import ctrmap.formats.tilemap.Tilemap;
 import ctrmap.humaninterface.tools.EditTool;
 import ctrmap.humaninterface.tools.FillTool;
 import ctrmap.humaninterface.tools.SetTool;
-import javax.swing.DefaultListModel;
+import javax.swing.*;
+import java.awt.*;
+import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.Locale;
+import javax.swing.event.DocumentEvent;
+import javax.swing.event.DocumentListener;
 import javax.swing.JSpinner;
 import javax.swing.event.ChangeEvent;
 import javax.swing.event.ChangeListener;
@@ -18,6 +24,15 @@ import javax.swing.event.ChangeListener;
 public class TileEditForm extends javax.swing.JPanel implements TileInspector {
 
 	private boolean isLocked = false;
+    private boolean inspecting;
+    private final JList<TileTemplate> all = new JList<>();
+    private final JTextField find = new JTextField();
+    private boolean syncing;
+    private int brush = 0x20000000;
+    private final JLabel selected = EditorDesk.label("Walkable ground",13,true,EditorDesk.INK);
+    private final JLabel code = EditorDesk.label("",11,false,EditorDesk.MUTED);
+    private final ctrmap.humaninterface.tools.ToolSelection tools;
+    private final Runnable pickSetTool;
 	private boolean suppressListEvents = false;
 	private DefaultListModel<String> currentListModel = new DefaultListModel<>();
 	private DefaultListModel<String>[] models = new DefaultListModel[13];
@@ -50,6 +65,8 @@ public class TileEditForm extends javax.swing.JPanel implements TileInspector {
 	public TileEditForm(ctrmap.humaninterface.tools.ToolSelection tools, Runnable pickSetTool,
 			TileMapPanel map) {
 		this.map = map;
+        this.tools = tools;
+        this.pickSetTool = pickSetTool;
 		if (pickSetTool == null) {
 			throw new IllegalArgumentException("the tile inspector must be handed a way to pick the Set tool");
 		}
@@ -117,15 +134,8 @@ public class TileEditForm extends javax.swing.JPanel implements TileInspector {
 		byte1.setToolTipText("Byte 1 - overlay / secret-base flag");
 		byte2.setToolTipText("Byte 2 - surface skin (footstep sound, ripples, tint)");
 		byte3.setToolTipText("Byte 3 - behavior (encounters, warps, ledges...)");
-		for (int i = 0; i < 13; i++) {
-			models[i] = new DefaultListModel<>();
-		}
-		for (int i = 0; i < tileset.tiles.length; i++) {
-			TileTemplate tile = tileset.tiles[i];
-			models[tile.cat1 * 4 + tile.cat2].addElement(tile.name);
-		}
-
-		JSpinner.DefaultEditor edt = (JSpinner.DefaultEditor) byte0.getEditor();
+		rebuildCategories();
+        JSpinner.DefaultEditor edt = (JSpinner.DefaultEditor) byte0.getEditor();
 		edt.getTextField().setFormatterFactory(new Forms.HexFormatterFactory(0, 0xFF));
 		edt = (JSpinner.DefaultEditor) byte1.getEditor();
 		edt.getTextField().setFormatterFactory(new Forms.HexFormatterFactory(0, 0xFF));
@@ -138,7 +148,14 @@ public class TileEditForm extends javax.swing.JPanel implements TileInspector {
 			@Override
 			public void stateChanged(ChangeEvent e) {
 				ctrmap.humaninterface.tools.AbstractTool tool = tools.current();
-				if (tool instanceof EditTool) {
+				if (inspecting && tool instanceof EditTool) return;
+                if (!inspecting) {
+                    int b = ((int)byte0.getValue()<<24) | ((int)byte1.getValue()<<16)
+                        | ((int)byte2.getValue()<<8) | (int)byte3.getValue();
+                    if (tool instanceof SetTool || tool instanceof FillTool) brush = b;
+                    syncBrush(b);
+                }
+                if (tool instanceof EditTool) {
 					if (Selector.selTileX != -1) {
 						Tilemap region = map.getRegionForTile(Selector.selTileX, Selector.selTileY);
 						if (region == null) {
@@ -162,7 +179,7 @@ public class TileEditForm extends javax.swing.JPanel implements TileInspector {
 						((Integer) byte2.getValue()).byteValue(), ((Integer) byte3.getValue()).byteValue()};
 					int startX = Math.min(t.originX, t.lastX);
 					int startY = Math.min(t.originY, t.lastY);
-					if (startX == -1) {
+					if (!t.locked || startX == -1) {
 						return;
 					}
 					int width = Math.abs(t.lastX - t.originX);
@@ -199,6 +216,177 @@ public class TileEditForm extends javax.swing.JPanel implements TileInspector {
 		byte1.addChangeListener(rawDataChangeListener);
 		byte2.addChangeListener(rawDataChangeListener);
 		byte3.addChangeListener(rawDataChangeListener);
+        buildPalette();
+        syncBrush(brush);
+    }
+
+    private void rebuildCategories() {
+        for (int i = 0; i < 13; i++) {
+			models[i] = new DefaultListModel<>();
+		}
+		for (int i = 0; i < tileset.tiles.length; i++) {
+			TileTemplate tile = tileset.tiles[i];
+			models[tile.cat1 * 4 + tile.cat2].addElement(tile.name);
+		}
+
+		showListModel();
+    }
+
+    public void reloadTileset(boolean practice) {
+        if (practice) {
+            try {
+                tileset = new EditorTileset(ctrmap.resources.ResourceAccess.getStream("OrasTileset.mets"));
+            } catch (java.io.IOException ex) {
+                throw new IllegalStateException("The ORAS movement palette is missing.", ex);
+            }
+        } else {
+            tileset = Workspace.getTileset();
+        }
+        rebuildCategories();
+        filter();
+        brush = 0x20000000;
+        if (tileset.tiles.length > 0 && "Unknown".equals(tileset.getTemplate(brush).name)) brush = tileset.tiles[0].binary;
+        syncBrush(brush);
+    }
+
+    private void buildPalette() {
+        // Preserve the category and raw-byte controls as an advanced inspector.
+        removeAll();
+        setLayout(new BorderLayout());
+        setPreferredSize(new Dimension(274, 460));
+        setMinimumSize(new Dimension(220, 240));
+        setBorder(BorderFactory.createEmptyBorder(13,12,10,12));
+        add(EditorDesk.label("Movement tiles",16,true,EditorDesk.INK), BorderLayout.NORTH);
+
+        JTabbedPane tabs = new JTabbedPane();
+        JPanel quick = new JPanel(new BorderLayout(0,8));
+        quick.setBorder(BorderFactory.createEmptyBorder(8,0,4,0));
+        find.putClientProperty("JTextField.placeholderText","Filter tiles");
+        find.setName("tileFilter");
+        find.getAccessibleContext().setAccessibleName("Filter movement tiles");
+        find.getDocument().addDocumentListener(new DocumentListener() {
+            public void insertUpdate(DocumentEvent e) {filter();}
+            public void removeUpdate(DocumentEvent e) {filter();}
+            public void changedUpdate(DocumentEvent e) {filter();}
+        });
+        find.addActionListener(e -> { if (all.getModel().getSize() > 0) choose(all.getModel().getElementAt(0)); });
+        quick.add(find,BorderLayout.NORTH);
+        all.setName("movementTiles");
+        all.setSelectionMode(ListSelectionModel.SINGLE_SELECTION);
+        all.setFixedCellHeight(34);
+        all.setFixedCellWidth(1);
+        all.setSelectionBackground(new Color(0xdaf3ed));
+        all.setSelectionForeground(EditorDesk.TEAL);
+        all.setCellRenderer(new DefaultListCellRenderer() {
+            @Override public Component getListCellRendererComponent(JList<?> list,Object value,int i,boolean sel,boolean focus) {
+                TileTemplate t = (TileTemplate)value;
+                JLabel l = (JLabel)super.getListCellRendererComponent(list,t.name,i,sel,false);
+                l.setIcon(TileSymbols.icon(t.binary,t.color,22));
+                l.setIconTextGap(10);
+                l.setBorder(BorderFactory.createEmptyBorder(3,8,3,5));
+                l.setForeground(sel ? EditorDesk.TEAL : EditorDesk.INK);
+                l.setFont(list.getFont().deriveFont(sel ? Font.BOLD : Font.PLAIN,13f));
+                l.setToolTipText(t.name + "    " + bytes(t.binary));
+                return l;
+            }
+        });
+        all.setToolTipText("Select a movement tile");
+        ctrmap.util.Selections.onSettled(all, () -> {
+            if (!syncing && all.getSelectedValue() != null) choose(all.getSelectedValue());
+        });
+        all.addMouseListener(new java.awt.event.MouseAdapter(){
+            @Override public void mouseClicked(java.awt.event.MouseEvent e) {
+                // Clicking the already highlighted tile also picks up the brush.
+                int i = all.locationToIndex(e.getPoint());
+                if (tools.current() instanceof EditTool && i >= 0 && all.getCellBounds(i,i).contains(e.getPoint()))
+                    choose(all.getModel().getElementAt(i));
+            }
+        });
+        JScrollPane palette = new JScrollPane(all);
+        palette.setBorder(BorderFactory.createLineBorder(EditorDesk.RULE));
+        quick.add(palette,BorderLayout.CENTER);
+        tabs.addTab("Palette",quick);
+
+        JPanel detail = new JPanel();
+        detail.setLayout(new BoxLayout(detail,BoxLayout.Y_AXIS));
+        detail.add(Box.createVerticalStrut(12));
+        detail.add(tileId);
+        detail.add(Box.createVerticalStrut(8));
+        JPanel values = new JPanel(new GridLayout(1,4,3,0));
+        values.setMaximumSize(new Dimension(600,30));
+        for (JSpinner sp : new JSpinner[]{byte0,byte1,byte2,byte3}) values.add(sp);
+        detail.add(values);
+        detail.add(btnUpdate);
+        JPanel categories = new JPanel(new GridLayout(0,2,0,2));
+        categories.setMaximumSize(new Dimension(600,104));
+        for (JRadioButton b : new JRadioButton[]{normal,water,action,cat2b1,cat2b2,cat2b3,cat2b4}) {
+            b.setHorizontalAlignment(SwingConstants.LEFT);
+            categories.add(b);
+        }
+        detail.add(categories);
+        detail.add(listScrollPane);
+        tabs.addTab("Tile data",detail);
+        add(tabs, BorderLayout.CENTER);
+        JPanel badge = new JPanel(new BorderLayout(8,3));
+        badge.setBorder(BorderFactory.createEmptyBorder(8,3,3,3));
+        badge.add(selected,BorderLayout.NORTH);
+        badge.add(code,BorderLayout.SOUTH);
+        add(badge,BorderLayout.SOUTH);
+        filter();
+    }
+
+    private static String bytes(int b) {
+        return String.format("%02X   %02X   %02X   %02X",b>>>24,b>>>16 & 255,b>>>8 & 255,b & 255);
+    }
+
+    private void filter() {
+        String q = find.getText().trim().toLowerCase(Locale.ROOT);
+        ArrayList<TileTemplate> items = new ArrayList<>();
+        for (TileTemplate t : tileset.tiles)
+            if (t.name.toLowerCase(Locale.ROOT).contains(q) || String.format("%08x",t.binary).contains(q)) items.add(t);
+        final java.util.List<String> first = java.util.Arrays.asList("Walkable ground","Tall grass","Sand","Blocked","Water","Waterfall","Boardwalk","Indoor floor","Furniture");
+        items.sort(Comparator.comparingInt(t -> first.contains(t.name) ? first.indexOf(t.name) : first.size()));
+        syncing = true;
+        try { all.setListData(items.toArray(new TileTemplate[0])); }
+        finally { syncing = false; }
+        syncBrush(brush);
+    }
+
+    private void choose(TileTemplate t) {
+        brush = t.binary;
+        if (tools.current() instanceof EditTool) pickSetTool.run();
+        if (tools.current() instanceof FillTool) {
+            FillTool fill = (FillTool)tools.current();
+            fill.originX = fill.originY = -1;
+            fill.locked = false;
+            map.repaint();
+        }
+        writeBrush(brush);
+    }
+
+    private void writeBrush(int b) {
+        byte0.setValue(b>>>24);
+        byte1.setValue(b>>>16 & 255);
+        byte2.setValue(b>>>8 & 255);
+        byte3.setValue(b & 255);
+        byte[] data = new byte[]{(byte)(b>>>24),(byte)(b>>>16),(byte)(b>>>8),(byte)b};
+        if (tools.current() instanceof SetTool) ((SetTool)tools.current()).actTileData=data;
+        if (tools.current() instanceof FillTool) ((FillTool)tools.current()).actTileData=data;
+        syncBrush(b);
+    }
+
+    private void syncBrush(int b) {
+        TileTemplate t = tileset.getTemplate(b);
+        selected.setText(t.name);
+        selected.setIcon(TileSymbols.icon(b,t.color,20));
+        code.setText(bytes(b));
+        syncing = true;
+        try {
+            for (int i=0; i<all.getModel().getSize(); i++) if (all.getModel().getElementAt(i).binary==b) {
+                all.setSelectedIndex(i); return;
+            }
+            all.clearSelection();
+        } finally {syncing=false;}
 	}
 
 	public void setTileLabel(String str) {
@@ -350,11 +538,16 @@ public class TileEditForm extends javax.swing.JPanel implements TileInspector {
 			Tilemap region = map.getRegionForTile(x, y);
 			if (region != null) {
 				byte[] data = region.getTileData(x % 40, y % 40);
-				byte0.setValue((int) data[0] & 0xFF);
+				inspecting = true;
+                try {
+                byte0.setValue((int) data[0] & 0xFF);
 				byte1.setValue((int) data[1] & 0xFF);
 				byte2.setValue((int) data[2] & 0xFF);
 				byte3.setValue((int) data[3] & 0xFF);
-				int dataInt = ctrmap.util.Bytes.ba2int(data);
+				} finally { inspecting = false; }
+                int dataInt = ctrmap.util.Bytes.ba2int(data);
+                if (tools.current() instanceof SetTool || tools.current() instanceof FillTool) brush = dataInt;
+                syncBrush(dataInt);
 				TileTemplate tile = tileset.getTemplate(dataInt);
 				if (tile.name.equals("Unknown")) {
 					cat1BtnGroup.clearSelection();
@@ -379,10 +572,7 @@ public class TileEditForm extends javax.swing.JPanel implements TileInspector {
 	public void makeTile() {
 		Selector.unfocus(map);
 		tileId.setText("New Tile");
-		byte0.setValue(0);
-		byte1.setValue(0);
-		byte2.setValue(0);
-		byte3.setValue(0);
+		writeBrush(brush);
 		cat1BtnGroup.clearSelection();
 		cat2BtnGroup.clearSelection();
 		showListModel();

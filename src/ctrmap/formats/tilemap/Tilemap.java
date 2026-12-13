@@ -139,7 +139,9 @@ public class Tilemap {
 			//untested - preserve the original padded length
 			byte[] orig = mapFile.getFile(0);
 			if (orig.length > out.length) {
-				out = java.util.Arrays.copyOf(out, orig.length);
+				byte[] preserved = orig.clone();
+                System.arraycopy(out, 0, preserved, 0, out.length);
+                out = preserved;
 			}
 			return out;
 		} catch (IOException e) {

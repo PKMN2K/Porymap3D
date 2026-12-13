@@ -67,7 +67,7 @@ public class Workspace {
 	private static volatile WorkspaceSession current;
 
 	public static void loadWorkspace() {
-		prefs = Preferences.userRoot().node(Workspace.class.getName());
+		prefs = Preferences.userRoot().node("Porymap3D/Workspace");
 		WORKSPACE_PATH = prefs.get("WORKSPACE_PATH", "");
 		GAMEDIR_PATH = prefs.get("GAMEDIR_PATH", "");
 		ESPICA_PATH = prefs.get("ESPICA_PATH", "");
@@ -94,7 +94,7 @@ public class Workspace {
 				TILESET_DEFAULT = true;
 			}
 		}
-		try (java.io.InputStream in = ResourceAccess.getStream("DefaultTileset.mets")) {
+		try (java.io.InputStream in = ResourceAccess.getStream(game() == GameType.ORAS ? "OrasTileset.mets" : "DefaultTileset.mets")) {
 			return new EditorTileset(in);
 		} catch (java.io.IOException broken) {
 			throw new IllegalStateException("the default tileset built into the program could not be read: "

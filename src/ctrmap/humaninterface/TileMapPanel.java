@@ -75,7 +75,74 @@ public class TileMapPanel extends JPanel implements CM3DRenderable {
 	public BufferedImage tilemapScaledImage = new BufferedImage(400, 400, BufferedImage.TYPE_INT_RGB);
 	public double tilemapScale = 1.0d;
 	public boolean loaded = false;
-	private final JLabel placeholder = new JLabel("No map loaded");
+	private final JLabel placeholder = new JLabel("Choose a map from the list to begin");
+    public boolean showGrid;
+    public boolean showSymbols;
+    public boolean practiceView;
+    private int zoomGeneration;
+
+    /** Keep the same tile under the cursor while resizing the one map bitmap. */
+    public void zoomSteps(int steps, java.awt.Point anchor) {
+        if (!loaded) return;
+        double next = Math.round((tilemapScale + steps * 0.1) * 10) / 10d;
+        zoomTo(Math.max(0.1, Math.min(4.0, next)), anchor);
+    }
+
+    public void fitToWindow() {
+        if (!loaded || width <= 0 || height <= 0) return;
+        Dimension d = viewport.getViewport().getExtentSize();
+        double fit = Math.floor(Math.min((d.width-36d)/width, (d.height-36d)/height));
+        zoomTo(Math.max(0.1, Math.min(4d, fit/10)), null);
+    }
+
+    private void zoomTo(double value, java.awt.Point anchor) {
+        if (!loaded || width <= 0 || height <= 0) return;
+        javax.swing.JViewport view = viewport.getViewport();
+        java.awt.Point off = imageOrigin();
+        java.awt.Point pos = view.getViewPosition();
+        int dx = anchor == null ? view.getWidth()/2 : anchor.x-pos.x;
+        int dy = anchor == null ? view.getHeight()/2 : anchor.y-pos.y;
+        double ratio = value / tilemapScale;
+        double u = (pos.x + dx - off.x)*ratio;
+        double v = (pos.y + dy - off.y)*ratio;
+        if (!allowedZoom(value)) return;
+        scaleImage(value);
+        final int generation = ++zoomGeneration;
+        javax.swing.SwingUtilities.invokeLater(() -> {
+            if (!loaded || generation != zoomGeneration || value != tilemapScale) return;
+            java.awt.Point origin = imageOrigin();
+            int x = Math.max(0, Math.min(getWidth()-view.getWidth(),(int)Math.round(origin.x+u-dx)));
+            int y = Math.max(0, Math.min(getHeight()-view.getHeight(),(int)Math.round(origin.y+v-dy)));
+            view.setViewPosition(new java.awt.Point(x, y));
+        });
+    }
+
+    private boolean allowedZoom(double scale) {
+        // Never ask the renderer to allocate an enlarged image over 96 MiB.
+        return scale > .05 && scale <= 4 && (scale <= 1 || width*10d*height*10d*scale*scale <= 24000000);
+    }
+
+    private void paintMovement(Graphics g, int x0, int y0, int size) {
+        if ((!showSymbols && !showGrid) || size < 4) return;
+        java.awt.Rectangle clip = g.getClipBounds();
+        if (clip == null) clip = getVisibleRect();
+        int left = Math.max(0,(clip.x-x0)/size), top = Math.max(0,(clip.y-y0)/size);
+        int right = Math.min(width, (clip.x+clip.width-x0)/size+1);
+        int bottom = Math.min(height,(clip.y+clip.height-y0)/size+1);
+        if (showSymbols && size >= 8) {
+            for (int y=top; y<bottom; y++) for (int x=left; x<right; x++) {
+                Tilemap tile = getRegionForTile(x,y);
+                if (tile != null) TileSymbols.draw(g, ctrmap.util.Bytes.ba2int(tile.getTileData(x%40,y%40)),
+                    x0+x*size, y0+y*size, size, x,y);
+            }
+        }
+        if (showGrid) {
+            g.setColor(new Color(19,43,63,68));
+            for (int x=left; x<=right; x++) g.drawLine(x0+x*size,y0+top*size,x0+x*size,y0+bottom*size);
+            for (int y=top; y<=bottom; y++) g.drawLine(x0+left*size,y0+y*size,x0+right*size,y0+y*size);
+        }
+    }
+
 	private Graphics g;
 	public int width;
 	public int height;
@@ -298,7 +365,7 @@ public class TileMapPanel extends JPanel implements CM3DRenderable {
 		addComponentListener(new ComponentAdapter() {
 			@Override
 			public void componentResized(ComponentEvent e) {
-				if (!GlSupport.available()) {
+				if (!GlSupport.available() || viewport.getViewport().getWidth() < 1 || viewport.getViewport().getHeight() < 1) {
 					return;
 				}
 				if (CM2DDrawable != null) {
@@ -539,7 +606,7 @@ public class TileMapPanel extends JPanel implements CM3DRenderable {
 												//thread with nothing to catch it. A cell the panel never
 												//loaded a tilemap for has nothing to write back.
 												Tilemap tm = cell(tilemaps, j, i);
-												if (tm == null) {
+												if (tm == null || !tm.modified) {
 													continue;
 												}
 												if (mm.regions.get(j, i) == null) {
@@ -876,7 +943,7 @@ public class TileMapPanel extends JPanel implements CM3DRenderable {
 		tilemapScaledImage = gConfig.createCompatibleImage((int) (width * 10 * tilemapScale), (int) (height * 10 * tilemapScale));
 		g = tilemapScaledImage.getGraphics();
 		g.setColor(new Color(0xffffff));
-		g.fillRect(0, 0, width * 10, height * 10);
+		g.fillRect(0, 0, tilemapScaledImage.getWidth(), tilemapScaledImage.getHeight());
 		int regionSize = (int) (Math.round(400 * tilemapScale));
 		if (mode == ViewportMode.SINGLE) {
 			g.drawImage(tilemaps[0][0].getImage(), 0, 0, (int) (400 * tilemapScale), (int) (400 * tilemapScale), null);
@@ -885,7 +952,7 @@ public class TileMapPanel extends JPanel implements CM3DRenderable {
 				for (int j = 0; j < mm.width; j++) {
 					if (cell(tilemaps, j, i) != null) {
 						//we stretch the regions a few pixels to cover gaps when zooming due to float imprecision
-						g.drawImage(cell(tilemaps, j, i).getImage(), (int) (Math.round(400d * tilemapScale * j)), (int) (Math.round(400d * tilemapScale * i)), regionSize + 1, regionSize, null);
+						g.drawImage(cell(tilemaps, j, i).getImage(), (int) (Math.round(400d * tilemapScale * j)), (int) (Math.round(400d * tilemapScale * i)), regionSize, regionSize, null);
 					}
 				}
 			}
@@ -1097,6 +1164,7 @@ public class TileMapPanel extends JPanel implements CM3DRenderable {
 			if (scrollpaney + scrollpaneh > tilemapScaledImage.getHeight()) {
 				scrollpaneh = tilemapScaledImage.getHeight() - scrollpaney;
 			}
+			if (scrollpanew <= 0 || scrollpaneh <= 0) return;
 			BufferedImage crop = tilemapScaledImage.getSubimage(scrollpanex, scrollpaney, scrollpanew, scrollpaneh);
 			/**
 			 * Originally, I've tried using the full drawImage method (with
@@ -1112,7 +1180,8 @@ public class TileMapPanel extends JPanel implements CM3DRenderable {
 			BufferedImage crop2;
 			double globimgdim = tilemapScaledImage.getHeight() / (double) height;
 			int gidround = (int) Math.round(globimgdim);
-			if (CM2DDrawable == null) {
+			paintMovement(g,imgstartx,imgstarty,gidround);
+			if (CM2DDrawable == null || practiceView) {
 				//no GL overlay: OpenGL could not start (F077), or no resize has made the drawable yet
 				crop2 = null;
 			} else if (CM2DTempImage != null && (tools.current().CM2DNoUpdate || Selector.getSelectorCM2DRenderOptimizationFlag())) {
@@ -1138,14 +1207,14 @@ public class TileMapPanel extends JPanel implements CM3DRenderable {
 			if (crop2 != null) {
 				Graphics2D g2d = (Graphics2D) g;
 				g2d.setComposite(AlphaComposite.getInstance(AlphaComposite.SRC_OVER, 0.5f));
-				g2d.drawImage(crop2, imgstartx + scrollpanex, scrollpaney - imgstarty, null);
+				g2d.drawImage(crop2, imgstartx + scrollpanex, scrollpaney + imgstarty, null);
 				g2d.setComposite(AlphaComposite.getInstance(AlphaComposite.SRC_OVER, 1.0f));
 			}
 
 			CM2DTempImage = crop2;
 
 			tools.current().drawOverlay(g, imgstartx, imgstarty, globimgdim);
-			g.setColor(Color.RED);
+			g.setColor(new Color(0xEE452C));
 			if (tools.current().getSelectorEnabled()) {
 				if (Selector.hilightTileX != -1) {
 					g.drawRect(imgstartx + (int) Math.round(Selector.hilightTileX * globimgdim), imgstarty + (int) Math.round(Selector.hilightTileY * globimgdim), gidround, gidround);
@@ -1258,9 +1327,12 @@ public class TileMapPanel extends JPanel implements CM3DRenderable {
 	}
 
 	public void scaleImage(double scale) {
-		if (loaded && scale > 0.05f && scale <= 1f) {
-			tilemapScale = scale;
-			renderTileMap();
+		if (loaded && allowedZoom(scale)) {
+			double previous = tilemapScale;
+            tilemapScale = scale;
+            CM2DTempImage = null;
+            renderTileMap();
+            firePropertyChange("mapScale",previous,scale);
 			this.setPreferredSize(new Dimension(tilemapScaledImage.getWidth(), tilemapScaledImage.getHeight()));
 			this.invalidate();
 			viewport.revalidate();
@@ -1269,7 +1341,7 @@ public class TileMapPanel extends JPanel implements CM3DRenderable {
 	}
 
 	public void perfScale(double scale, int changedRegionX, int changedRegionY) {
-		if (loaded && scale > 0.05f && scale <= 1f) {
+		if (loaded && allowedZoom(scale)) {
 			tilemapScale = scale;
 			this.setPreferredSize(new Dimension(tilemapScaledImage.getWidth(), tilemapScaledImage.getHeight()));
 			g = tilemapScaledImage.getGraphics();
@@ -1278,7 +1350,7 @@ public class TileMapPanel extends JPanel implements CM3DRenderable {
 			if (changed == null) {
 				return;
 			}
-			g.drawImage(changed.getImage(), (int) (Math.round(400d * tilemapScale * changedRegionX)), (int) (Math.round(400d * tilemapScale * changedRegionY)), regionSize + 1, regionSize, null);
+			g.drawImage(changed.getImage(), (int) (Math.round(400d * tilemapScale * changedRegionX)), (int) (Math.round(400d * tilemapScale * changedRegionY)), regionSize, regionSize, null);
 			viewport.repaint();
 		}
 	}

@@ -1629,6 +1629,15 @@ public class ZoneLoadingPanel extends javax.swing.JPanel implements ZoneSaver, Z
 	/** The zone browser beside this panel, handed in when the tab is built. */
 	private ZoneBrowserPane browser;
 
+    public MapBrowser createMapBrowser() {
+        return new MapBrowser(zoneList, () -> loadedZone.isOpen() ? loadedZone.index() : -1);
+    }
+
+    public String openMapName() {
+        int i = loadedZone.index();
+        return loadedZone.isOpen() && i >= 0 && i < zoneList.getItemCount() ? zoneList.getItemAt(i) : null;
+    }
+
 	/** What the dropdown does. It loads, immediately - which is why the browser exists. */
 	private static final String LOAD_HINT
 		= "Picking a map here OPENS it straight away. To look through the zones first,"

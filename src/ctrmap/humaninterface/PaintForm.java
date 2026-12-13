@@ -166,7 +166,7 @@ public class PaintForm extends JPanel {
 		setLayout(new javax.swing.BoxLayout(this, javax.swing.BoxLayout.Y_AXIS));
 		setBorder(BorderFactory.createEmptyBorder(8, 8, 8, 8));
 
-		JLabel head = new JLabel("Map Painter");
+		JLabel head = new JLabel("Terrain");
 		head.setFont(head.getFont().deriveFont(java.awt.Font.BOLD, 14f));
 		add(left(head));
 		add(left(zoneLabel));
@@ -335,7 +335,8 @@ public class PaintForm extends JPanel {
 		add(apply);
 		add(left(previewStatus));
 		add(left(new JLabel("<html><small>Only tiles you touch are rebuilt - the rest<br>of the map keeps its existing look.<br>Ramp: the arrow points down the slope;<br>click again to turn it, right-click to clear.<br>Right-click a placed building to remove it.<br>Apply writes the real map, then Deploy<br>to walk on it.</small></html>")));
-		setPreferredSize(new Dimension(250, 780));
+		setBorder(javax.swing.BorderFactory.createEmptyBorder(12,12,12,12));
+        setPreferredSize(new Dimension(Math.max(320,super.getPreferredSize().width), Math.max(920, super.getPreferredSize().height)));
 		regenTimer.setRepeats(false);
 	}
 
@@ -1198,7 +1199,18 @@ public class PaintForm extends JPanel {
 		}
 	}
 
-	private void applyAction() {
+	private boolean applying;
+    public boolean pendingTerrain() {
+        return !applying && paintsTheOpenZone() && painted();
+    }
+
+    private void applyAction() {
+        applying = true;
+        try { applyCurrentZone(); }
+        finally { applying = false; }
+    }
+
+    private void applyCurrentZone() {
 		if (!paintsTheOpenZone()) {
 			notTheOpenZone();
 			return;

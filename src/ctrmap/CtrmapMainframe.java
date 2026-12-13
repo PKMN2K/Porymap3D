@@ -24,8 +24,6 @@ import javax.swing.JSplitPane;
 import javax.swing.JTabbedPane;
 import javax.swing.JToolBar;
 import javax.swing.SwingUtilities;
-import javax.swing.UIManager;
-import javax.swing.UnsupportedLookAndFeelException;
 
 import ctrmap.formats.containers.GR;
 import ctrmap.formats.containers.MM;
@@ -64,6 +62,8 @@ import ctrmap.humaninterface.WarpEditForm;
 import ctrmap.humaninterface.WorldEditorToolbar;
 import ctrmap.humaninterface.WorkspaceSettings;
 import ctrmap.humaninterface.ZoneLoadingPanel;
+import ctrmap.humaninterface.EditorDesk;
+import ctrmap.humaninterface.PracticeMaps;
 import ctrmap.humaninterface.builder.Builder;
 import ctrmap.humaninterface.tools.ToolBox;
 import ctrmap.humaninterface.tools.ToolHost;
@@ -195,6 +195,11 @@ public class CtrmapMainframe {
 
 	/** The World Editor's tool row: the one handle for "pick this tool" and "which view is up". */
 	private WorldEditorToolbar worldToolbar;
+    private EditorDesk desk;
+    private int practiceIndex = -1;
+    private boolean practice;
+    private JMenuBar gameMenu;
+    private boolean forcePractice;
 	private ctrmap.humaninterface.PaintForm mPaintForm;
 	private JPanel zoneTabPnl; //showZoneLoadingHint lands the user here
 
@@ -263,22 +268,7 @@ public class CtrmapMainframe {
 		}
 		final String logFailure = noLog == null ? null : "CTRMap could not open its log, so an error it does"
 				+ " not handle will be shown but not kept: " + ctrmap.util.Bytes.reason(noLog);
-		//The Windows bundle installs an update by starting the DOWNLOADED copy
-		//with this flag as the old one closes: it holds nothing in the install
-		//folder, so it can replace all of it. Must be the first thing we do -
-		//no window, no workspace, nothing. It STAYS ON THIS THREAD: it has no window and
-		//waits up to a minute for the old copy to close, which the event thread must not.
-		if (ctrmap.update.Updater.isApplyInvocation(args)) {
-			if (logFailure != null) {
-				try {
-					SwingUtilities.invokeAndWait(() -> Ui.error(null, logFailure, "CTRMap"));
-				} catch (InterruptedException | java.lang.reflect.InvocationTargetException unsaid) {
-					System.out.println(logFailure);
-				}
-			}
-			ctrmap.update.Updater.runApply(args);
-			return;
-		}
+		// The upstream self-updater is never invoked by this fork.
 		//EVERYTHING ELSE IS SWING, AND SWING IS THE EVENT THREAD'S (F220). The window was
 		//built on this, the main thread: the look and feel, every menu and panel, the
 		//workspace prompts and the setup wizard - over three thousand widget calls on a
@@ -287,8 +277,7 @@ public class CtrmapMainframe {
 		//touched them - so a second window, or a suite holding two editors, was impossible by
 		//construction. This is the only place one is made in the program.
 		CtrmapMainframe window = new CtrmapMainframe();
-		//reopened by the updater, it comes back minimized rather than up over what the owner is doing
-		window.firstState = ctrmap.update.Updater.firstWindowState(args);
+		window.forcePractice = java.util.Arrays.asList(args).contains("--practice");
 		SwingUtilities.invokeLater(() -> window.startOnTheEventThread(logFailure));
 	}
 
@@ -297,12 +286,7 @@ public class CtrmapMainframe {
 		if (logFailure != null) {
 			Ui.error(null, logFailure, "CTRMap");
 		}
-		try {
-			UIManager.setLookAndFeel(UIManager.getSystemLookAndFeelClassName());
-		} catch (ClassNotFoundException | InstantiationException | IllegalAccessException
-				| UnsupportedLookAndFeelException e) {
-			e.printStackTrace();
-		}
+		EditorDesk.theme();
 		createAndShowGUI();
 	}
 
@@ -331,7 +315,11 @@ public class CtrmapMainframe {
 		//list, because five copies of the chain disagreed about which editors
 		//counted and in which order - see OpenEditors.
 		return new OpenEditors(java.util.Arrays.<OpenEditors.Editable>asList(
-				ask -> mCamEditForm.store(ask),
+				ask -> !ask || mPaintForm == null || !mPaintForm.pendingTerrain()
+                    || Ui.confirm(frame, "There are unapplied terrain edits. Leaving this map can discard them.\n"
+                    + "Choose Cancel to return to Terrain and use Apply to zone. Continue?",
+                    "Unapplied terrain", JOptionPane.OK_CANCEL_OPTION) == JOptionPane.OK_OPTION,
+                ask -> mCamEditForm.store(ask),
 				ask -> mTileMapPanel.saveTileMap(ask),
 				ask -> mMtxEditForm.store(ask),
 				ask -> mCollEditPanel.store(ask),
@@ -669,9 +657,9 @@ public class CtrmapMainframe {
 		//THE ARCHIVES OPEN BESIDE THE WINDOW BEING BUILT (2026-10-24): opened after the show they froze the window, and
 		//opened before it on this thread they held it off the screen 400-525 ms; what opening found is said after the
 		//show, once there is a window to say it over. The setup wizard opens the game its own way, so it is asked first.
-		boolean wizard = ctrmap.setup.SetupWizard.shouldRunOnStartup();
+		boolean wizard = forcePractice || !Workspace.isConfigured();
 		java.util.concurrent.Future<Workspace.Opening> opening = wizard ? null : Workspace.openBeside();
-		frame = new JFrame("CTRMap Editor");
+		frame = new JFrame("Porymap3D");
 		//every dialog this program opens belongs to this window; the seam holds
 		//it from here, so nothing below has to reach up for it
 		Ui.parent(frame);
@@ -911,11 +899,16 @@ public class CtrmapMainframe {
 
 		worldToolbar = new WorldEditorToolbar(tilemapInput, CtrmapMainframe.this::toggleView,
 				CtrmapMainframe.this::toggleSceneFog, zoneHistory);
-		JPanel toolbarRows = new JPanel(new java.awt.GridLayout(2, 1));
-		toolbarRows.add(worldToolbar);
-		toolbarRows.add(buildMapActionsBar());
-		tileEditMasterPnl.add(toolbarRows, BorderLayout.NORTH);
-		tileEditMasterPnl.add(jsp, BorderLayout.CENTER);
+		tileEditMasterPnl.add(worldToolbar, BorderLayout.NORTH);
+        mTilemapScrollPane.setBorder(null);
+        jsp.setBorder(null);
+        jsp.setResizeWeight(1.0);
+        jsp.setContinuousLayout(true);
+        desk = new EditorDesk(frame, tileEditMasterPnl, mTileMapPanel, mTileEditForm,
+            mZonePnl.createMapBrowser(), this::setupGame, this::saveAllAction,
+            this::practiceMap, this::resetPractice);
+        zoneHistory.addListener(desk::refresh);
+        tileEditMasterPnl.add(jsp, BorderLayout.CENTER);
 
 		collEditMasterPnl.add(buildCollisionActionsBar(), BorderLayout.NORTH);   //the tab's own actions (census M.146)
 		collEditMasterPnl.add(jsp2, BorderLayout.CENTER);
@@ -934,6 +927,15 @@ public class CtrmapMainframe {
 		tabs.add("Script Editor (experimental)", mScriptPnl.withStatus());
 		tabs.add("Extras", extrasTabPnl);
 		tabs.add("Text Editor", mTextEditor.withUndo());
+        tabs.setTabLayoutPolicy(JTabbedPane.SCROLL_TAB_LAYOUT);
+        String[] tabNames = {"Map","Collision","Regions","Zone Loader","Game Data","Scripts","Extras","Text"};
+        for (int i=0; i<tabNames.length; i++) {
+            JLabel label = EditorDesk.label(tabNames[i],13,true,EditorDesk.INK);
+            tabs.setTabComponentAt(i,label);
+        }
+        tabs.addChangeListener(e -> {
+            if (tabs.getSelectedComponent() == tileEditMasterPnl) SwingUtilities.invokeLater(this::adjustSplitPanes);
+        });
 		tabs.setToolTipTextAt(tabs.indexOfComponent(tileEditMasterPnl),
 				"The map itself: tile BEHAVIOR (walkable/encounters/water/warps - the colored grid) plus props, NPCs, warps, triggers and cameras. Edit tool inspects a tile; Set/Fill paint tile types.");
 		tabs.setToolTipTextAt(tabs.indexOfComponent(collEditMasterPnl),
@@ -963,28 +965,22 @@ public class CtrmapMainframe {
 
 		frame.getContentPane().add(tabs);
 
-		JMenuBar menubar = buildMenuBar();
+		JMenuBar menubar = gameMenu = buildMenuBar();
 		frame.setJMenuBar(menubar);
 
 		CM3DComponents.add(mTileMapPanel);
 		CM3DComponents.add(mPropEditForm);
 		CM3DComponents.add(mNPCEditForm);
 
-		frame.setSize(1280, 720 + menubar.getHeight());
-		frame.setMinimumSize(frame.getSize());
+		java.awt.Rectangle screen = java.awt.GraphicsEnvironment.getLocalGraphicsEnvironment().getMaximumWindowBounds();
+        frame.setSize(Math.min(1360,screen.width), Math.min(850,screen.height));
+        frame.setMinimumSize(new Dimension(Math.min(1000,screen.width), Math.min(610,screen.height)));
 		frame.setExtendedState(firstState);
 		//THE ARCHIVES ARE OPEN BEFORE THE WINDOW SHOWS (2026-10-24): opened after, they froze the freshly shown window on
 		//every launch (310-316 ms measured, where 1.0.3 froze it 0 ms). They have been opening since the top of this
 		//method; this waits only for what is left.
 		Workspace.Opening opened = opening == null ? null : Workspace.await(opening);
 		frame.setVisible(true);
-
-		//an update applied by the launcher leaves its unpacked copy behind,
-		//because the JVM that applied it was running out of that folder
-		File installDir = ctrmap.update.Updater.installDir();
-		ctrmap.update.Updater.holdRunLock(installDir); //so an update knows when we are gone
-		ctrmap.update.Updater.sweep(installDir);
-		sayAnUpdateNotInstalled(frame, ctrmap.update.Updater.takeApplyFailure(installDir));
 
 		mTileMapPanel.addPropertyChangeListener(new PropertyChangeListener() {
 			@Override
@@ -1000,13 +996,12 @@ public class CtrmapMainframe {
 		frame.addWindowListener(new WindowAdapter() {
 			@Override
 			public void windowClosing(WindowEvent e) {
-				if (openEditors.saveAll(true)) {
-					Workspace.cleanUnchanged();
-					Workspace.saveWorkspace();
-					//a staged update for the Windows bundle installs itself as we
-					//go; harmless and a no-op for every other kind of install
-					ctrmap.update.Updater.startAppImageApply(ctrmap.update.Updater.installDir());
-					System.exit(0);
+				if (practice ? PracticeMaps.askToSave(mTileMapPanel, practiceIndex) : openEditors.saveAll(true)) {
+                    if (!practice) {
+                        Workspace.cleanUnchanged();
+                        Workspace.saveWorkspace();
+                    }
+                    System.exit(0);
 				}
 			}
 		});
@@ -1024,7 +1019,14 @@ public class CtrmapMainframe {
 				showView3D(true);
 			}
 		});
-		tools.switchTo(toolBox::set);
+		tools.switchTo(toolBox::edit);
+        frame.getRootPane().getInputMap(JComponent.WHEN_IN_FOCUSED_WINDOW).put(KeyStroke.getKeyStroke("control F"), "findMap");
+        frame.getRootPane().getActionMap().put("findMap", new AbstractAction() {
+            @Override public void actionPerformed(ActionEvent e) {
+                showWorldEditor();
+                desk.search();
+            }
+        });
 		frame.getRootPane().setFocusable(true);
 		frame.addComponentListener(new ComponentAdapter() {
 			@Override
@@ -1036,22 +1038,77 @@ public class CtrmapMainframe {
 			adjustSplitPanes();
 		});
 
-		//A first-time user gets the wizard, not a list of missing archive names.
-		//The update check waits until setup is out of the way, because it arrives
-		//on a background thread whenever the network answers and would otherwise
-		//throw a modal dialog over the middle of the wizard.
-		openFirst(wizard, () -> ctrmap.setup.SetupWizard.show(frame, CtrmapMainframe.this::onWorkspaceOpened),
-				() -> onWorkspaceOpened(Workspace.validate(frame, true, null, opened)));
-		ctrmap.update.UpdateUI.checkOnStartup(frame);
-	}
+		openFirst(wizard, this::startPractice, () -> {
+            if (onWorkspaceOpened(Workspace.validate(frame, true, null, opened)) == 0 && game == null) startPractice();
+        });
+    }
 
-	/**
-	 * What a launch opens first: the setup wizard for a first-time user, the game for everyone else - one of the two,
-	 * never both. A method of its own so a suite can hand it both and read back which ran (ZoneListThreadTest):
-	 * written inline in createAndShowGUI, which no suite reaches, the branch was inverted by the mutation sweep of
-	 * 2026-10-25 and every suite passed.
-	 */
-	private static void openFirst(boolean wizard, Runnable setUp, Runnable open) {
+    private void startPractice() {
+        practice = true;
+        mTileEditForm.reloadTileset(true);
+        updateMode();
+        practiceMap(0);
+    }
+
+    private void practiceMap(int index) {
+        if (!practice || !PracticeMaps.open(mTileMapPanel,index,true)) return;
+        showPractice(index);
+    }
+
+    private void showPractice(int index) {
+        practiceIndex = index;
+        zoneHistory.reset();
+        worldToolbar.selectSetTool();
+        desk.active(PracticeMaps.NAMES[index], index);
+        SwingUtilities.invokeLater(() -> {
+            adjustSplitPanes();
+            if (practice) mTileMapPanel.fitToWindow();
+        });
+    }
+
+    private void resetPractice() {
+        if (practice && practiceIndex >= 0 && Ui.confirm(frame,
+            "Restore the original " + PracticeMaps.NAMES[practiceIndex] + " layout? Unsaved edits will be lost.\n"
+            + "Your saved copy will remain until you save again.", "Reset practice map",
+            JOptionPane.OK_CANCEL_OPTION) == JOptionPane.OK_OPTION
+            && PracticeMaps.open(mTileMapPanel,practiceIndex,false)) showPractice(practiceIndex);
+    }
+
+    private void setupGame() {
+        if (practice ? !PracticeMaps.askToSave(mTileMapPanel,practiceIndex) : !openEditors.saveAll(true)) return;
+        ctrmap.setup.SetupWizard.show(frame, this::onWorkspaceOpened);
+        if (game == null && !practice) { unloadEditors(); startPractice(); }
+    }
+
+    private void updateMode() {
+        if (desk == null) return;
+        desk.mode(practice, game != null && game.game() == ctrmap.gamedef.GameType.ORAS);
+        worldToolbar.practiceMode(practice);
+        tabs.setSelectedComponent(tileEditMasterPnl);
+        for (int i=1; i<tabs.getTabCount(); i++) {
+            tabs.setEnabledAt(i, !practice);
+            tabs.getTabComponentAt(i).setEnabled(!practice);
+        }
+        if (practice) {
+            JMenuBar basic = new JMenuBar();
+            JMenu file = new JMenu("File");
+            file.add(withKey(item("Open game...", this::setupGame),java.awt.event.KeyEvent.VK_O));
+            file.add(withKey(item("Save practice map", this::saveAllAction),java.awt.event.KeyEvent.VK_S));
+            file.add(item("Reset practice map", this::resetPractice));
+            basic.add(file);
+            JMenu help = new JMenu("Help");
+            help.add(item("Quick start guide",this::quickStartAction));
+            help.add(item("About Porymap3D",this::aboutAction));
+            basic.add(help);
+            frame.setJMenuBar(basic);
+        } else {
+            frame.setJMenuBar(gameMenu);
+            desk.active("Choose a map", -1);
+        }
+        frame.revalidate();
+    }
+
+    private static void openFirst(boolean wizard, Runnable setUp, Runnable open) {
 		if (wizard) {
 			setUp.run();
 		} else {
@@ -1076,7 +1133,8 @@ public class CtrmapMainframe {
 		JMenuBar bar = new JMenuBar();
 
 		JMenu file = new JMenu("File");
-		file.add(item("Open GR Mapfile", CtrmapMainframe.this::openGrAction));
+        file.add(withKey(item("Open game...",this::setupGame),java.awt.event.KeyEvent.VK_O));
+        file.add(item("Open GR Mapfile", CtrmapMainframe.this::openGrAction));
 		file.add(item("Open MapMatrix", CtrmapMainframe.this::openMapMatrixAction));
 		file.add(item("Open Zone", CtrmapMainframe.this::openZoneAction,
 				"Opens a single loose ZO file. To load a map from the game, use the zone list in the \"Zone Loader\" tab instead."));
@@ -1119,7 +1177,7 @@ public class CtrmapMainframe {
 		JMenu options = new JMenu("Options");
 		//the wizard sits above the raw path dialog it replaces for beginners:
 		//same job, but it explains itself and checks what you picked
-		options.add(item("Setup wizard...", () -> ctrmap.setup.SetupWizard.show(frame, CtrmapMainframe.this::onWorkspaceOpened),
+		options.add(item("Setup wizard...", this::setupGame,
 				"Point CTRMap at your game, step by step."));
 		options.addSeparator();
 		options.add(item("Workspace settings", CtrmapMainframe.this::workspaceSettingsAction));
@@ -1130,9 +1188,9 @@ public class CtrmapMainframe {
 		JMenu help = new JMenu("Help");
 		help.add(item("Quick start guide", CtrmapMainframe.this::quickStartAction,
 			"The guide that ships beside the program: what to do first, in order."));
-		help.add(item("Check for updates...", () -> ctrmap.update.UpdateUI.checkNow(frame)));
+
 		help.addSeparator();
-		help.add(item("Support/Issue tracker", CtrmapMainframe.this::issueTrackerAction));
+
 		help.add(item("About", CtrmapMainframe.this::aboutAction));
 
 		bar.add(file);
@@ -1506,6 +1564,7 @@ public class CtrmapMainframe {
 
 	/** Puts the 2D map or the 3D scene in the World Editor's view, and keeps the toggle honest. */
 	private void showView3D(boolean on) {
+        if (practice && on) return;
 		setGraphicUI(!on ? mTilemapScrollPane
 				: m3DDebugPanel != null ? m3DDebugPanel : GlSupport.placeholder("The 3D world view"));
 		worldToolbar.setView3D(on);
@@ -1576,7 +1635,10 @@ public class CtrmapMainframe {
 
 	/** Shows the World Editor tab: the map that was just loaded, not the form it was picked from. */
 	private void showWorldEditor() {
-		tabs.setSelectedComponent(tileEditMasterPnl);
+        tabs.setSelectedComponent(tileEditMasterPnl);
+        if (desk != null && !practice) {
+            desk.active(mZonePnl.openMapName(), -1);
+        }
 	}
 
 	/**
@@ -1714,7 +1776,7 @@ public class CtrmapMainframe {
 				return;
 			}
 			openChosenGr(openEditors, () -> {
-				frame.setTitle("GfMap Editor - " + mainGR.getOriginFile().getName());
+				desk.active(mainGR.getOriginFile().getName(), -1);
 				mTileMapPanel.loadTileMap(mainGR); //the collision editor too, from the one read of it
 				mTileMapPanel.scaleImage(1);
 			});
@@ -1814,6 +1876,10 @@ public class CtrmapMainframe {
 
 	/** File > Save: every editor stores what it holds, without asking. */
 	private void saveAllAction() {
+        if (practice) {
+            if (PracticeMaps.save(mTileMapPanel,practiceIndex)) desk.saved();
+            return;
+        }
 		//SAID WHEN NOT EVERYTHING WAS SAVED (census M.101): the answer was dropped, so Ctrl+S over a file that could
 		//not be written answered with nothing at all
 		boolean saved;
@@ -1823,7 +1889,14 @@ public class CtrmapMainframe {
 			Ui.error(frame, "Not everything was saved:\n" + Ui.reason(failed), "Save");
 			return;
 		}
-		if (!saved) {
+		if (saved && desk != null) {
+            if (mPaintForm.pendingTerrain()) {
+                Ui.message(frame, "Movement and other workspace edits were saved.\n"
+                    + "Terrain still needs Apply to zone. Review it before packing or deploying.",
+                    "Unapplied terrain",JOptionPane.INFORMATION_MESSAGE);
+            } else desk.saved();
+        }
+        if (!saved) {
 			Ui.error(frame, "Not everything was saved: an editor could not write what it holds, and its own message"
 					+ " says why.", "Save");
 		}
@@ -1833,6 +1906,7 @@ public class CtrmapMainframe {
 
 	/** Map > Map Builder: the painter is a World Editor tool, so go there and pick it. */
 	private void openMapBuilderAction() {
+        if (practice) return;
 		showWorldEditor();
 		worldToolbar.selectPaintTool();
 	}
@@ -1908,7 +1982,7 @@ public class CtrmapMainframe {
 	/** Workspace settings, in the Extras tab; same reason as the tileset editor. */
 	private void workspaceSettingsAction() {
 		showInExtras("Workspace & paths", new WorkspaceSettings(mTileMapPanel,
-			() -> mTileEditForm.tileset = Workspace.getTileset(),
+			() -> mTileEditForm.reloadTileset(false),
 			CtrmapMainframe.this::onWorkspaceOpened, CtrmapMainframe.this::unloadEditors));
 	}
 
@@ -1943,12 +2017,12 @@ public class CtrmapMainframe {
 	 * appeared only in the update dialog.
 	 */
 	private void aboutAction() {
-		Ui.message(frame, aboutText(), "About CTRMap-F5", JOptionPane.INFORMATION_MESSAGE);
+		Ui.message(frame, aboutText(), "About Porymap3D", JOptionPane.INFORMATION_MESSAGE);
 	}
 
 	/** What Help > About says: this build, this project, and whose work it stands on. */
 	private static String aboutText() {
-		return "CTRMap-F5 " + ctrmap.update.AppVersion.described() + "\n"
+		return "Porymap3D 0.1   •   ORAS map editor\nhttps://github.com/PKMN2K/Porymap3D\n\nBased on CTRMap-F5 1.0.5 and later changes\n"
 				+ "https://github.com/" + ctrmap.update.UpdateChecker.REPO + "\n\n"
 				+ "A map and game-data editor for Pokemon Omega Ruby and Alpha Sapphire, a fork of\n"
 				+ "CTRMap by HelloOO7 (github.com/HelloOO7/CTRMap, 2019).\n\n"
@@ -2224,7 +2298,8 @@ public class CtrmapMainframe {
 	 */
 	private int onWorkspaceOpened(WorkspaceSession opened) {
 		game = opened;
-		if (opened == null) {
+        if (opened == null && practice) return 0;
+        if (opened == null) {
 			//A WORKSPACE THAT FAILED TO OPEN TAKES THE ZONE THAT WAS OPEN WITH IT. Only the
 			//successful arm below ever closed one - loadEverything's worker calls
 			//loadedZone.release() before it rebuilds the list - so a validate that answered
@@ -2255,8 +2330,17 @@ public class CtrmapMainframe {
 		if (frame == null) {
 			return 0;
 		}
-		mBuilder.loadGARCs();
-		//the backup is checked when its game opens, not first at the moment it is needed (F140)
+        if (practice) {
+            mTileMapPanel.unload();
+            mCollEditPanel.unload();
+            practice = false;
+            practiceIndex = -1;
+        }
+        mTileEditForm.reloadTileset(false);
+        updateMode();
+        worldToolbar.selectEditTool();
+        mBuilder.loadGARCs();
+        //the backup is checked when its game opens, not first at the moment it is needed (F140)
 		ctrmap.vault.VaultUi.checkOnOpen(frame, opened.gameDir());
 		//the dropdown previews the row you are ON, before selecting it loads the zone
 		mZonePnl.attachZonePreview(game);
@@ -2313,19 +2397,11 @@ public class CtrmapMainframe {
 	 * validation that succeeds after the paths are set in Workspace settings.
 	 */
 	private void showZoneLoadingHint() {
-		tabs.setSelectedComponent(zoneTabPnl);
-		Preferences hintPrefs = fileDialogPrefs();   //the window's one node (census L.31)
-		if (!hintPrefs.getBoolean("ZONE_HINT_SHOWN", false)) {
-			hintPrefs.putBoolean("ZONE_HINT_SHOWN", true);
-			Ui.message("Workspace loaded.\n\n"
-					+ "Pick a zone in the zone list on the right of the \"Zone Loader\" tab and press\n"
-					+ "\"Load this zone\" (or double-click it).\n"
-					+ "That loads the world, matrix, collisions and entities for editing.\n\n"
-					+ "(File > Open Zone is only for single loose ZO files.)", "Opening a zone", JOptionPane.INFORMATION_MESSAGE);
-		}
-	}
+        showWorldEditor();
+        desk.search();
+    }
 
-	private void deployModAction() {
+    private void deployModAction() {
 		if (!Workspace.isValid()) {
 			Ui.error(frame, "Load a workspace first.", "Deploy mod");
 			return;
@@ -3806,12 +3882,13 @@ public class CtrmapMainframe {
 		Dimension vsSize = mCamScrollPane.getVerticalScrollBar().getSize();
 		mCamScrollPane.setMinimumSize(new Dimension(mCamEditForm.getMinimumSize().width + vsSize.width + 10, mCamEditForm.getMinimumSize().height));
 		mCamScrollPane.setPreferredSize(mCamScrollPane.getMinimumSize());
-		double loc = 1d - (double) (jsp.getRightComponent().getPreferredSize().width + jsp.getDividerSize() - 3) / (double) tileEditMasterPnl.getWidth();
-		if (loc < 0.1) {
-			loc = 0.1d;
-		}
-		jsp.setDividerLocation(loc);
-		double loc2 = 1d - (double) (mCollEditPanel.getPreferredSize().width + jsp2.getDividerSize() - 3) / (double) collEditMasterPnl.getWidth();
+		int width = jsp.getWidth();
+        if (width > 0) {
+            int desired = jsp.getRightComponent().getPreferredSize().width;
+            int right = Math.min(Math.max(274,desired), Math.max(260, width / 2));
+            jsp.setDividerLocation(Math.max(1,width - right - jsp.getDividerSize()));
+        }
+        double loc2 = 1d - (double) (mCollEditPanel.getPreferredSize().width + jsp2.getDividerSize() - 3) / (double) collEditMasterPnl.getWidth();
 		if (loc2 < 0.1) {
 			loc2 = 0.1d;
 		}

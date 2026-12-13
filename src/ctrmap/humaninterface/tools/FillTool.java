@@ -94,7 +94,17 @@ public class FillTool extends AbstractTool {
 	public void onTileMouseUp(MouseEvent e) {
 		if (SwingUtilities.isLeftMouseButton(e)) {
 			follow();
-			locked = true;
+            if (dragging && originX >= 0 && originY >= 0 && lastX >= 0 && lastY >= 0) {
+                for (int y = Math.min(originY,lastY); y <= Math.max(originY,lastY); y++) {
+                    for (int x = Math.min(originX,lastX); x <= Math.max(originX,lastX); x++) {
+                        ctrmap.formats.tilemap.Tilemap r = host.map().getRegionForTile(x,y);
+                        if (r != null && !java.util.Arrays.equals(r.getTileData(x%40,y%40),actTileData))
+                            r.setTileData(x%40,y%40,actTileData);
+                    }
+                }
+                host.map().scaleImage(host.map().tilemapScale);
+            }
+            locked = true;
 			dragging = false;
 			CM2DNoUpdate = false;
 		}

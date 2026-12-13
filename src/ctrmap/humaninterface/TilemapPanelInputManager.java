@@ -47,11 +47,12 @@ public class TilemapPanelInputManager implements MouseWheelListener, MouseMotion
 	
 	@Override
 	public void mouseWheelMoved(MouseWheelEvent e) {
-		map.scaleImage(map.tilemapScale - e.getWheelRotation() / 10f);
+		map.zoomSteps(-e.getWheelRotation(), e.getPoint());
 	}
 	
 	@Override
 	public void mouseDragged(MouseEvent e) {
+		if (!map.loaded) return;
 		moveSelector(e);
 		tools.current().onTileMouseDragged(e);
 	}
@@ -76,6 +77,7 @@ public class TilemapPanelInputManager implements MouseWheelListener, MouseMotion
 	
 	@Override
 	public void mouseClicked(MouseEvent e) {
+		if (!map.loaded) return;
 		if (Selector.hilightTileX == -1) {
 			tools.current().fireCancel();
 		}
@@ -94,11 +96,14 @@ public class TilemapPanelInputManager implements MouseWheelListener, MouseMotion
 	
 	@Override
 	public void mousePressed(MouseEvent e) {
+		if (!map.loaded) return;
+		moveSelector(e);
 		tools.current().onTileMouseDown(e);
 	}
 	
 	@Override
 	public void mouseReleased(MouseEvent e) {
+		if (!map.loaded) return;
 		tools.current().onTileMouseUp(e);
 	}
 	

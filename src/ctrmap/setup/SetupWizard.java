@@ -54,7 +54,7 @@ public class SetupWizard extends JDialog {
 	 *  start in HTML mode or it paints the markup literally. */
 	private static final String BLANK = "<html>&nbsp;</html>";
 
-	private static final String PREF_NODE = "ctrmap.setup";
+	private static final String PREF_NODE = "Porymap3D/Setup";
 	private static final String PREF_SUPPRESS = "SKIP_SETUP_ON_STARTUP";
 
 	private static final int STEP_WELCOME = 0;
@@ -101,7 +101,7 @@ public class SetupWizard extends JDialog {
 	private final JLabel finishStatus = new JLabel(BLANK);
 	private final JProgressBar finishBar = new JProgressBar();
 
-	/** True when CTRMap has never been set up and the user has not opted out. */
+	/** True when Porymap3D has never been set up and the user has not opted out. */
 	public static boolean shouldRunOnStartup() {
 		return !Workspace.isConfigured() && !prefs().getBoolean(PREF_SUPPRESS, false);
 	}
@@ -129,7 +129,7 @@ public class SetupWizard extends JDialog {
 	private final java.util.function.ToIntFunction<ctrmap.WorkspaceSession> opened;
 
 	private SetupWizard(Frame parent, java.util.function.ToIntFunction<ctrmap.WorkspaceSession> opened) {
-		super(parent, "Set up CTRMap", true);
+		super(parent, "Set up Porymap3D", true);
 		this.opened = opened;
 		buildUi();
 		prefill();
@@ -214,16 +214,16 @@ public class SetupWizard extends JDialog {
 
 	private JPanel welcomePanel() {
 		JPanel p = column();
-		p.add(prose("CTRMap edits the world of the Pokemon 3DS games - the maps, the buildings,"
+		p.add(prose("Porymap3D edits ORAS maps, buildings,"
 				+ " the people in them and what they say."));
 		p.add(gap(12));
 		p.add(lede("It needs one thing from you: a copy of your own game, unpacked into a folder."));
 		p.add(gap(6));
-		p.add(prose("CTRMap does not include any game files and cannot download them. You unpack"
-				+ " them yourself, from a cartridge or eShop copy that you own, using a 3DS"
+		p.add(prose("Use a COPY of your extracted game. Packing changes the archives in place. Unpack"
+				+ " your game from a cartridge or eShop copy that you own, using a 3DS"
 				+ " dumping tool."));
 		p.add(gap(12));
-		p.add(prose("Supported games: Pokemon X, Y, Omega Ruby and Alpha Sapphire."));
+		p.add(prose("Omega Ruby and Alpha Sapphire support terrain editing. X and Y support viewing and geometry only."));
 		p.add(gap(12));
 		p.add(prose("This takes about a minute. You can skip any step and come back later from"
 				+ " Options > Setup wizard."));
@@ -294,7 +294,7 @@ public class SetupWizard extends JDialog {
 
 	private JPanel workspacePanel() {
 		JPanel p = column();
-		p.add(prose("CTRMap keeps a working copy of the parts of the game you are editing in a"
+		p.add(prose("Porymap3D keeps a working copy of the parts of the game you are editing in a"
 				+ " folder of its own. Pick somewhere with a few hundred megabytes free."));
 		p.add(gap(8));
 		p.add(prose("Your game folder is not changed until you choose to save."));
@@ -330,7 +330,7 @@ public class SetupWizard extends JDialog {
 
 	private JPanel emulatorPanel() {
 		JPanel p = column();
-		p.add(prose("When you want to play what you have made, CTRMap can copy your changes"
+		p.add(prose("When you want to play what you have made, Porymap3D can copy your changes"
 				+ " straight into an emulator. This is optional - skip it if you are not sure."));
 		p.add(gap(10));
 		JPanel row = new JPanel(new BorderLayout(6, 0));
@@ -387,7 +387,7 @@ public class SetupWizard extends JDialog {
 		back.setEnabled(step > STEP_WELCOME);
 		skip.setVisible(step == STEP_GAME || step == STEP_EMULATOR);
 		suppress.setVisible(step == STEP_WELCOME || step == STEP_FINISH);
-		next.setText(step == STEP_FINISH ? "Set up CTRMap" : "Next");
+		next.setText(step == STEP_FINISH ? "Set up Porymap3D" : "Next");
 		if (step == STEP_GAME) {
 			gameSkipped = false;
 			revalidateGame();
@@ -412,7 +412,7 @@ public class SetupWizard extends JDialog {
 			//installed copy may live somewhere the user cannot write to, and an
 			//update replaces the install folder's contents
 			String home = System.getProperty("user.home");
-			wsField.setText(new File(home == null ? "." : home, "CTRMap Workspace").getAbsolutePath());
+			wsField.setText(new File(home == null ? "." : home, "Porymap3D Workspace").getAbsolutePath());
 		}
 		File emu = ModDeployer.azaharModRoot(ModDeployer.guessTitleId());
 		if (emu != null && emu.getParentFile() != null && emu.getParentFile().isDirectory()) {
@@ -464,7 +464,7 @@ public class SetupWizard extends JDialog {
 		}
 		wsVerdict.setForeground(new Color(0, 128, 0));
 		wsVerdict.setText(f.isDirectory()
-				? "✓  Ready." + (isEmptyDir(f) ? "" : " (CTRMap will add its own folders here.)")
+				? "✓  Ready." + (isEmptyDir(f) ? "" : " (Porymap3D will add its own folders here.)")
 				: "✓  This folder will be created.");
 		next.setEnabled(true);
 	}
@@ -472,7 +472,7 @@ public class SetupWizard extends JDialog {
 	private void refreshSummary() {
 		StringBuilder sb = new StringBuilder();
 		if (gameSkipped || gameResult == null || !gameResult.usable()) {
-			sb.append("You have not chosen a game yet, so CTRMap will open with nothing loaded.\n\n"
+			sb.append("You have not chosen a game yet, so Porymap3D will open with nothing loaded.\n\n"
 					+ "You can look around, and run Options > Setup wizard whenever your game is\n"
 					+ "unpacked and ready.");
 			next.setText("Close");
@@ -483,9 +483,9 @@ public class SetupWizard extends JDialog {
 			if (!emuSkipped && !emuField.getText().trim().isEmpty()) {
 				sb.append("Emulator\n    ").append(shorten(emuField.getText())).append("\n\n");
 			}
-			sb.append("CTRMap will now make a pristine backup of the parts of the game it can"
+			sb.append("Porymap3D will now make a pristine backup of the parts of the game it can"
 					+ " edit, then load the zone list. This takes a few seconds.");
-			next.setText("Set up CTRMap");
+			next.setText("Set up Porymap3D");
 		}
 		setProse(finishSummary, sb.toString());
 		next.setEnabled(true);
@@ -509,7 +509,7 @@ public class SetupWizard extends JDialog {
 		File ws = new File(wsPath);
 		if (!ws.isDirectory() && !ws.mkdirs()) {
 			Ui.error(this,
-					"CTRMap could not create that working folder:\n  " + wsPath
+					"Porymap3D could not create that working folder:\n  " + wsPath
 					+ "\n\nChoose somewhere you have permission to write, such as a folder"
 					+ "\ninside your user folder.",
 					"Cannot create folder");
@@ -574,14 +574,14 @@ public class SetupWizard extends JDialog {
 					setButtonsBusy(false);
 					finishStatus.setText(BLANK);
 					Ui.error(SetupWizard.this, "The pristine backup was not made:\n" + cause
-							+ "\n\nPick a working folder CTRMap can write to and try again.", "Backup failed");
+							+ "\n\nPick a working folder Porymap3D can write to and try again.", "Backup failed");
 					showStep(STEP_WORKSPACE);
 					return;
 				}
 				//Offered here, after the dump is accepted and the workspace exists,
 				//and BEFORE the zone list loads - this is the last moment the game
 				//folder is known to be untouched by this editor. The existing
-				//snapshot covers only the archives CTRMap writes; the vault is the
+				//snapshot covers only the archives Porymap3D writes; the vault is the
 				//whole game, outside the workspace, verifiable, and restorable one
 				//file at a time. It never blocks setup: a workspace with no vault is
 				//still a usable workspace, and the user is told if it did not happen.
@@ -617,13 +617,13 @@ public class SetupWizard extends JDialog {
 	 */
 	static String loadFailureText(java.util.List<String> problems) {
 		if (!problems.isEmpty()) {
-			return "CTRMap could not open that game folder:\n\n" + String.join("\n", problems)
-					+ "\n\nFix what is named above, or point CTRMap at another copy of your game.";
+			return "Porymap3D could not open that game folder:\n\n" + String.join("\n", problems)
+					+ "\n\nFix what is named above, or point Porymap3D at another copy of your game.";
 		}
-		return "CTRMap read that folder but found no maps in it.\n\n"
+		return "Porymap3D read that folder but found no maps in it.\n\n"
 				+ "The unpacked game is probably incomplete - unpacking sometimes stops\n"
 				+ "early without saying so. Try unpacking your game again, then point\n"
-				+ "CTRMap at the new folder.";
+				+ "Porymap3D at the new folder.";
 	}
 
 	/** Runs the real load and checks that it actually produced something. */
@@ -655,7 +655,7 @@ public class SetupWizard extends JDialog {
 		Ui.message(getOwner(),
 				gameResult.gameName() + " is loaded - " + zones + " maps.\n\n"
 				+ "Open the \"Zone Loader\" tab, pick one in the zone list and press \"Load this zone\" to start editing.",
-				"CTRMap is ready", JOptionPane.INFORMATION_MESSAGE);
+				"Porymap3D is ready", JOptionPane.INFORMATION_MESSAGE);
 	}
 
 	private void doCancel() {
@@ -685,7 +685,7 @@ public class SetupWizard extends JDialog {
 				}
 				if (hits.isEmpty()) {
 					Ui.message(SetupWizard.this,
-							"CTRMap looked in your Desktop, Downloads, Documents and emulator\n"
+							"Porymap3D looked in your Desktop, Downloads, Documents and emulator\n"
 							+ "folders and did not find an unpacked game.\n\n"
 							+ "If you have one somewhere else, use Browse to point at it.",
 							"Nothing found", JOptionPane.INFORMATION_MESSAGE);
@@ -697,7 +697,7 @@ public class SetupWizard extends JDialog {
 					return;
 				}
 				Object pick = Ui.input(SetupWizard.this,
-						"CTRMap found more than one unpacked game. Which one?",
+						"Porymap3D found more than one unpacked game. Which one?",
 						"Choose your game", JOptionPane.QUESTION_MESSAGE,
 						hits.toArray(), hits.get(0));
 				if (pick != null) {
@@ -778,7 +778,7 @@ public class SetupWizard extends JDialog {
 	 * folder, and setup must go back a step without touching anything.
 	 *
 	 * <p>A backup taken from a DIFFERENT game folder is worse than no backup:
-	 * CTRMap works out what the user changed by diffing against it, and cuts
+	 * Porymap3D works out what the user changed by diffing against it, and cuts
 	 * donor buildings out of it, so both answers come from the wrong game and
 	 * nothing ever says so.
 	 *
@@ -794,7 +794,7 @@ public class SetupWizard extends JDialog {
 			int r = Ui.confirm(parent,
 					"That working folder already holds a backup of a different game folder:\n  "
 					+ shorten(Workspace.snapshotSourcePath())
-					+ "\n\nCTRMap compares your edits against that backup to work out"
+					+ "\n\nPorymap3D compares your edits against that backup to work out"
 					+ "\nwhat you changed, so keeping it would give the wrong answer."
 					+ "\n\nReplace the backup with one taken from your current game folder?"
 					+ "\n(Choose No to go back and pick a different working folder.)",

@@ -1,0 +1,112 @@
+name: Porymap3D Windows x64
+
+on:
+  push:
+    branches: [master, phase1/porymap3d]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  editor:
+    name: ORAS practice maps and editor
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Compile and exercise the editor on a virtual display
+        env:
+          LIBGL_ALWAYS_SOFTWARE: '1'
+        run: |
+          if ! command -v xvfb-run || ! command -v xauth; then
+            sudo apt-get update
+            sudo apt-get install -y --no-install-recommends xvfb xauth libgl1-mesa-dri
+          fi
+          xvfb-run -a -s '-screen 0 1600x1000x24' python3 tools/build-porymap.py --test
+
+  windows:
+    name: Build and launch Porymap3D.exe
+    needs: editor
+    runs-on: windows-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: '17'
+          architecture: x64
+      - name: Compile the fork
+        run: python tools/build-porymap.py
+      - name: Build a self-contained app with the installed JDK
+        run: python tools/package-porymap.py --native dist
+      - name: Verify the app opens a visible, responsive editor window
+        shell: pwsh
+        timeout-minutes: 3
+        run: |
+          $ErrorActionPreference = 'Stop'
+          Add-Type @'
+          using System;
+          using System.Runtime.InteropServices;
+          public static class WindowCheck {
+            [StructLayout(LayoutKind.Sequential)]
+            public struct Rect { public int Left, Top, Right, Bottom; }
+            [DllImport("user32.dll")]
+            public static extern bool GetClientRect(IntPtr hwnd, out Rect bounds);
+            [DllImport("user32.dll")]
+            public static extern bool IsWindowVisible(IntPtr hwnd);
+          }
+          '@
+          $exe = (Resolve-Path 'dist/Porymap3D/Porymap3D.exe').Path
+          $deadline = (Get-Date).AddSeconds(90)
+          $ready = 0
+          # jpackage can relaunch the JVM in a child process of the same name.
+          function Get-EditorProcesses {
+            Get-Process -Name Porymap3D -ErrorAction SilentlyContinue |
+              Where-Object { $_.Path -eq $exe }
+          }
+          try {
+            Start-Process -FilePath $exe -WorkingDirectory $env:RUNNER_TEMP
+            while ((Get-Date) -lt $deadline) {
+              Start-Sleep -Milliseconds 750
+              $open = $false
+              foreach ($editor in (Get-EditorProcesses)) {
+                $window = $editor.MainWindowHandle
+                if ($window -eq [IntPtr]::Zero -or $editor.MainWindowTitle -notlike '*Porymap3D*Brookbend*') { continue }
+                $rect = [WindowCheck+Rect]::new()
+                if ([WindowCheck]::IsWindowVisible($window) -and
+                    [WindowCheck]::GetClientRect($window, [ref]$rect) -and
+                    $rect.Right -ge 480 -and $rect.Bottom -ge 300 -and $editor.Responding) {
+                  $open = $true
+                  Write-Host "$($editor.MainWindowTitle) $($rect.Right)x$($rect.Bottom)"
+                  break
+                }
+              }
+              if ($open) { $ready++ } else { $ready = 0 }
+              if ($ready -ge 3) { break }
+            }
+            if ($ready -lt 3) {
+              Get-EditorProcesses | Format-List Id, Path, MainWindowTitle, Responding
+              throw 'The packaged editor did not open a responsive Porymap3D window.'
+            }
+          } finally {
+            Get-EditorProcesses | Stop-Process -Force -ErrorAction SilentlyContinue
+          }
+          "$env:GITHUB_SERVER_URL/$env:GITHUB_REPOSITORY/tree/$env:GITHUB_SHA" |
+            Set-Content -Path dist/Porymap3D/SOURCE.txt -Encoding utf8
+      - name: Upload the tested app folder
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: Porymap3D-Windows-x64
+          path: dist/
+          if-no-files-found: error
+          include-hidden-files: true
