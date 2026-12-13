@@ -124,7 +124,7 @@ def native_image(destination):
             '--input', inputs, '--dest', destination,
             '--main-jar', NAME + '.jar', '--main-class', MAIN,
             '--icon', ROOT / 'ctrmap.ico', '--java-options', '-Xmx1024m',
-            '--add-modules', 'java.base,java.desktop,java.logging,java.prefs,jdk.crypto.ec,jdk.unsupported',
+            '--add-modules', 'java.base,java.desktop,java.logging,java.management,java.prefs,jdk.crypto.ec,jdk.unsupported',
         ], check=True)
 
     def add(name, data):

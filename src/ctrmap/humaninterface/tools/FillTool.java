@@ -32,21 +32,27 @@ public class FillTool extends AbstractTool {
 		form.lockTile(true);
 	}
 
+	public void clearRectangle() {
+		originX = originY = lastX = lastY = -1;
+		dragging = locked = CM2DNoUpdate = false;
+	}
+
+	@Override
+	public void onZoneChanged() {
+		clearRectangle();
+	}
+
 	@Override
 	public void onToolShutdown() {
-		originX = -1;
-		originY = -1;
-		lastX = -1;
-		lastY = -1;
+		clearRectangle();
 		Selector.unfocus(host.map());
 		form.lockTile(false);
-		locked = false;
 	}
 
 	@Override
 	public void fireCancel() {
+		clearRectangle();
 		form.makeTile();
-		locked = false;
 	}
 
 	@Override
@@ -73,7 +79,9 @@ public class FillTool extends AbstractTool {
 	@Override
 	public void onTileClick(MouseEvent e) {
 		if (SwingUtilities.isRightMouseButton(e)) {
+			clearRectangle();
 			Selector.acqCurTile(host.inspector(), host.map());
+			form.lockTile(true);
 		}
 	}
 

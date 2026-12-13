@@ -654,7 +654,7 @@ public class SetupWizard extends JDialog {
 		dispose();
 		Ui.message(getOwner(),
 				gameResult.gameName() + " is loaded - " + zones + " maps.\n\n"
-				+ "Open the \"Zone Loader\" tab, pick one in the zone list and press \"Load this zone\" to start editing.",
+				+ "Choose a map on the left or press Ctrl+F to find a zone by name or ID.",
 				"Porymap3D is ready", JOptionPane.INFORMATION_MESSAGE);
 	}
 

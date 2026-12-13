@@ -45,10 +45,13 @@ public final class EditorSmokeTest {
         b.doClick(0);
     }
     private static void send(int event,int x,int y) {
+        send(event, x, y, MouseEvent.BUTTON1);
+    }
+    private static void send(int event,int x,int y,int which) {
         int d = (int)Math.round(10 * map.tilemapScale);
         Point p = map.imageOrigin();
-        int button = event == MouseEvent.MOUSE_DRAGGED ? MouseEvent.NOBUTTON : MouseEvent.BUTTON1;
-        int modifiers = event == MouseEvent.MOUSE_RELEASED ? 0 : InputEvent.BUTTON1_DOWN_MASK;
+        int button = event == MouseEvent.MOUSE_DRAGGED ? MouseEvent.NOBUTTON : which;
+        int modifiers = event == MouseEvent.MOUSE_RELEASED ? 0 : InputEvent.getMaskForButton(which);
         map.dispatchEvent(new MouseEvent(map,event,System.currentTimeMillis(),modifiers,
             p.x+x*d+d/2, p.y+y*d+d/2,1,false,button));
     }
@@ -99,9 +102,19 @@ public final class EditorSmokeTest {
             check(at(12,13)==old, "Undo failed");
             press("Redo");
             check(at(12,13)==chosen, "Redo failed");
+            send(MouseEvent.MOUSE_PRESSED,4,5);
+            send(MouseEvent.MOUSE_DRAGGED,10,5);
+            send(MouseEvent.MOUSE_RELEASED,11,5);
+        });
+        SwingUtilities.invokeAndWait(() -> {
+            for (int x = 4; x <= 11; x++) check(at(x,5)==chosen,"Skipped tile " + x);
+            check(at(12,5)==old, "Stroke went beyond release");
+            press("Undo");
+            for (int x = 4; x <= 11; x++) check(at(x,5)==old,"Undo skipped tile " + x);
+            check(at(12,13)==chosen,"Undo removed earlier stroke");
             press("fill");
             send(MouseEvent.MOUSE_PRESSED,20,18);
-            send(MouseEvent.MOUSE_DRAGGED,22,19);
+            send(MouseEvent.MOUSE_DRAGGED,21,18);
             send(MouseEvent.MOUSE_RELEASED,22,19);
         });
         SwingUtilities.invokeAndWait(() -> {
@@ -109,6 +122,17 @@ public final class EditorSmokeTest {
             press("Undo");
             check(at(20,18)==old && at(22,19)==old && at(12,13)==chosen, "Rectangle undo affected another stroke");
             press("Redo");
+            send(MouseEvent.MOUSE_PRESSED,24,18,MouseEvent.BUTTON3);
+            send(MouseEvent.MOUSE_RELEASED,24,18,MouseEvent.BUTTON3);
+            send(MouseEvent.MOUSE_CLICKED,24,18,MouseEvent.BUTTON3);
+            check(at(20,18)==chosen && at(22,19)==chosen, "Sample changed the previous rectangle");
+            send(MouseEvent.MOUSE_PRESSED,21,19);
+            send(MouseEvent.MOUSE_RELEASED,21,19);
+        });
+        SwingUtilities.invokeAndWait(() -> {
+            check(at(21,19)==old && at(20,18)==chosen, "Rectangle did not use the sampled tile");
+            press("Undo");
+            check(at(21,19)==chosen, "Undo sampled rectangle");
             ((JButton)named("saveMap")).doClick(0);
             check(!PracticeMaps.dirty(map),"Save did not settle");
             open(1);
@@ -129,7 +153,7 @@ public final class EditorSmokeTest {
     public static void main(String[] args) {
         try {
             exercise();
-            System.out.println("Desktop passed: search, brush, rectangle, undo/redo, save, reopen and zoom.");
+            System.out.println("Desktop passed: search, continuous brush, rectangle, sample, undo/redo, save, reopen and zoom.");
             System.exit(0);
         } catch (Throwable t) {
             t.printStackTrace();

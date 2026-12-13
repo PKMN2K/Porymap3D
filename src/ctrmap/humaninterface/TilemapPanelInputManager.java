@@ -104,6 +104,7 @@ public class TilemapPanelInputManager implements MouseWheelListener, MouseMotion
 	@Override
 	public void mouseReleased(MouseEvent e) {
 		if (!map.loaded) return;
+		moveSelector(e);
 		tools.current().onTileMouseUp(e);
 	}
 	

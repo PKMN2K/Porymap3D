@@ -26,56 +26,95 @@ public class SetTool extends AbstractTool {
 		form.lockTile(true);
 	}
 	
+	private int lastX = -1, lastY = -1;
+
 	@Override
 	public void onTileClick(MouseEvent e) {
 		if (SwingUtilities.isRightMouseButton(e)) {
 			Selector.acqCurTile(host.inspector(), host.map());
-		}
-		else{
-			updateTile();   //one click, one gesture, one undo step: the zone's history reads it (F209)
+			form.lockTile(true);
+		} else if (SwingUtilities.isLeftMouseButton(e)) {
+			strokeTo(Selector.hilightTileX, Selector.hilightTileY);
+			endStroke();
 		}
 	}
 
 	@Override
 	public void onTileMouseDown(MouseEvent e) {
+		endStroke();
+		if (SwingUtilities.isLeftMouseButton(e)) {
+			lastX = Selector.hilightTileX;
+			lastY = Selector.hilightTileY;
+		}
 	}
 
 	@Override
 	public void onTileMouseUp(MouseEvent e) {
-		CM2DNoUpdate = false;   //one drag, one gesture, one undo step (F209)
+		if (SwingUtilities.isLeftMouseButton(e) && lastX >= 0) {
+			strokeTo(Selector.hilightTileX, Selector.hilightTileY);
+		}
+		endStroke();
 	}
 
 	@Override
 	public void onTileMouseDragged(MouseEvent e) {
-		if (!SwingUtilities.isRightMouseButton(e)){
+		if (SwingUtilities.isLeftMouseButton(e)) {
 			CM2DNoUpdate = true;
-			updateTile();
+			strokeTo(Selector.hilightTileX, Selector.hilightTileY);
 		}
 	}
 
-	private void updateTile(){
-		if (Selector.hilightTileX != -1) {
-			Tilemap tm = host.map().getRegionForTile(Selector.hilightTileX, Selector.hilightTileY);
-			if (tm == null){
-				return;
-			}
-			int lx = Selector.hilightTileX % 40, ly = Selector.hilightTileY % 40;
-			if (!Arrays.equals(tm.getTileData(lx, ly), actTileData)) {
-				tm.setTileData(lx, ly, actTileData);   //which paints the tile (census L.39)
-				host.map().perfScale(host.map().tilemapScale, Selector.hilightTileX / 40, Selector.hilightTileY / 40);
-			}
+	// Mouse events can skip cells at low zoom. Interpolate in map coordinates
+	// and refresh each affected region once, even on a long diagonal stroke.
+	private void strokeTo(int x, int y) {
+		if (x < 0 || y < 0) {
+			endStroke();
+			return;
 		}
+		if (lastX < 0) {
+			lastX = x;
+			lastY = y;
+		}
+		int dx = x - lastX, dy = y - lastY;
+		int steps = Math.max(Math.abs(dx), Math.abs(dy));
+		int changedX = -1, changedY = -1;
+		for (int i = 0; i <= steps; i++) {
+			double t = steps == 0 ? 0 : (double)i / steps;
+			int tx = lastX + (int)Math.round(dx * t);
+			int ty = lastY + (int)Math.round(dy * t);
+			Tilemap region = host.map().getRegionForTile(tx, ty);
+			if (region == null || Arrays.equals(region.getTileData(tx % 40, ty % 40), actTileData)) continue;
+			if (changedX >= 0 && (changedX != tx / 40 || changedY != ty / 40)) {
+				host.map().perfScale(host.map().tilemapScale, changedX, changedY);
+			}
+			region.setTileData(tx % 40, ty % 40, actTileData);
+			changedX = tx / 40;
+			changedY = ty / 40;
+		}
+		if (changedX >= 0) host.map().perfScale(host.map().tilemapScale, changedX, changedY);
+		lastX = x;
+		lastY = y;
+	}
+
+	private void endStroke() {
+		CM2DNoUpdate = false;
+		lastX = lastY = -1;
+	}
+
+	@Override
+	public void onZoneChanged() {
+		endStroke();
 	}
 
 	@Override
 	public void onToolShutdown() {
+		fireCancel();
 		form.lockTile(false);
-		Selector.unfocus(host.map());
 	}
 
 	@Override
 	public void fireCancel() {
-		form.lockTile(false);
+		endStroke();
 		Selector.unfocus(host.map());
 	}
 

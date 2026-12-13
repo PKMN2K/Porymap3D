@@ -8,6 +8,8 @@ A Porymap-inspired desktop map editor for **Pokémon Omega Ruby and Alpha Sapphi
 
 Open a successful run and choose **Porymap3D-Windows-x64** under Artifacts. Extract the entire ZIP and run **Porymap3D.exe**. A GitHub login is required for Actions downloads. Java is included.
 
+![Porymap3D editing the original Brookbend practice map](docs/Porymap3D.png)
+
 ## Phase 1
 
 The first launch opens an original practice map without a game. Three practice layouts let you try the searchable sidebar, tile brush, rectangle tool, sampling, grid, zoom, save and undo. These layouts are separate from game data.

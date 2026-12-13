@@ -148,14 +148,12 @@ public class TileEditForm extends javax.swing.JPanel implements TileInspector {
 			@Override
 			public void stateChanged(ChangeEvent e) {
 				ctrmap.humaninterface.tools.AbstractTool tool = tools.current();
-				if (inspecting && tool instanceof EditTool) return;
-                if (!inspecting) {
-                    int b = ((int)byte0.getValue()<<24) | ((int)byte1.getValue()<<16)
-                        | ((int)byte2.getValue()<<8) | (int)byte3.getValue();
-                    if (tool instanceof SetTool || tool instanceof FillTool) brush = b;
-                    syncBrush(b);
-                }
-                if (tool instanceof EditTool) {
+				if (inspecting) return;
+				int b = ((int)byte0.getValue()<<24) | ((int)byte1.getValue()<<16)
+					| ((int)byte2.getValue()<<8) | (int)byte3.getValue();
+				if (tool instanceof SetTool || tool instanceof FillTool) brush = b;
+				syncBrush(b);
+				if (tool instanceof EditTool) {
 					if (Selector.selTileX != -1) {
 						Tilemap region = map.getRegionForTile(Selector.selTileX, Selector.selTileY);
 						if (region == null) {
@@ -357,8 +355,7 @@ public class TileEditForm extends javax.swing.JPanel implements TileInspector {
         if (tools.current() instanceof EditTool) pickSetTool.run();
         if (tools.current() instanceof FillTool) {
             FillTool fill = (FillTool)tools.current();
-            fill.originX = fill.originY = -1;
-            fill.locked = false;
+            fill.clearRectangle();
             map.repaint();
         }
         writeBrush(brush);
@@ -546,7 +543,15 @@ public class TileEditForm extends javax.swing.JPanel implements TileInspector {
 				byte3.setValue((int) data[3] & 0xFF);
 				} finally { inspecting = false; }
                 int dataInt = ctrmap.util.Bytes.ba2int(data);
-                if (tools.current() instanceof SetTool || tools.current() instanceof FillTool) brush = dataInt;
+                // Sampling reads the entire tuple without writing partial byte values
+                // back to the preceding rectangle as each spinner changes.
+                if (tools.current() instanceof SetTool) {
+                    brush = dataInt;
+                    ((SetTool)tools.current()).actTileData = data.clone();
+                } else if (tools.current() instanceof FillTool) {
+                    brush = dataInt;
+                    ((FillTool)tools.current()).actTileData = data.clone();
+                }
                 syncBrush(dataInt);
 				TileTemplate tile = tileset.getTemplate(dataInt);
 				if (tile.name.equals("Unknown")) {

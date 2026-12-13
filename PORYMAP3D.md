@@ -9,7 +9,7 @@ Extract the entire Porymap3D folder. Keep the app and runtime folders beside Por
 ## Try the controls without a game
 
 1. The first launch opens Brookbend. Choose Open Field in the left list for a blank map.
-2. Choose Tall grass on the right. Click or drag on the map to paint. Select Rectangle and drag from corner to corner to fill an area. Right-click in Brush mode to sample a tile.
+2. Choose Tall grass on the right. Click or drag on the map to paint. Select Rectangle and drag from corner to corner to fill an area. Right-click with Brush or Rectangle to sample a tile. Each drag is one undo step.
 3. Press Ctrl+Z to undo and Ctrl+Y to redo. Use the mouse wheel to zoom and Fit to see the whole map. Toggle Grid for cell boundaries or turn off Symbols to see flat movement colors.
 4. Use Save practice or Ctrl+S. Reopen the map to see your work. Practice files live in Porymap3D/Practice under your user folder. Reset map restores the example. Save again to replace your saved layout.
 
