@@ -1,6 +1,7 @@
 package ctrmap.tests;
 
 import ctrmap.LoadedZone;
+import ctrmap.formats.scripts.GFLPawnScript;
 import ctrmap.WorkspaceIntegrity;
 import ctrmap.WorkspaceSession;
 import ctrmap.formats.containers.GR;
@@ -47,10 +48,28 @@ public final class OrasRegionTest {
 	private static final int X = 17, Y = 3;
 
 	public static void main(String[] args) throws Exception {
+		inspectedScript();
 		roundTrip(false);
 		roundTrip(true);
 		System.out.println("PASS synthetic ORAS archives, " +
 			(GraphicsEnvironment.isHeadless() ? "serializer only" : "Swing panel and serializer"));
+	}
+
+	/** Opening the script inspector while painting must not recode untouched script data. */
+	private static void inspectedScript() {
+		byte[] raw = Arrays.copyOf(HandedGameTest.amx(), 68);
+		ctrmap.util.LittleEndian.putI32(raw, 0, 65);
+		ctrmap.util.LittleEndian.putI32(raw, 20, 64);
+		ctrmap.util.LittleEndian.putI32(raw, 24, 64);
+		raw[60] = (byte) 0x8B;
+		raw[61] = raw[62] = raw[63] = (byte) 0x80;
+		GFLPawnScript script = new GFLPawnScript(raw);
+		script.decompressThis();
+		check(Arrays.equals(raw, script.getScriptBytes()), "An untouched script changed after inspection");
+		script.data.get(0).cellValue = 42;
+		GFLPawnScript changed = new GFLPawnScript(script.getScriptBytes());
+		changed.decompressThis();
+		check(changed.data.get(0).cellValue == 42, "An edited script cell failed to save");
 	}
 
 	private static void check(boolean ok, String label) {

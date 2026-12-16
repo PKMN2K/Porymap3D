@@ -178,7 +178,12 @@ public class GFLPawnScript {
 			allocatedMem = heapStart + initialHeadroom; //grow the VM allocation with the code section, preserving the original heap/stack headroom
 			dataStart = heapStart - data.size() * 4;
 			mainEntryPoint = mainEntryPointDummy.argumentCells[0];
-			instructionsToWrite = compressScript(decInstructions);
+			// A five-byte Pawn cell has spare high bits. Retail and the editor
+			// can encode the same value differently. Preserve the original stream
+			// when the inspector only read it during a terrain edit.
+			instructionsToWrite = decInstructions.length == decCodeLen / 4
+					&& java.util.Arrays.equals(decInstructions, quickDecompress(compCode, decCodeLen / 4))
+					? compCode : compressScript(decInstructions);
 			len = instructionStart + instructionsToWrite.length;
 		} else {
 			instructionsToWrite = compCode;

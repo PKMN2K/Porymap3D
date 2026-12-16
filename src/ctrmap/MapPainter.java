@@ -882,7 +882,9 @@ public final class MapPainter {
 				//and the old line only printed it when a warp had been added, so
 				//the one message about the failure was dropped for having failed
 				+ (wireNote.length() > 0 ? "\n" + wireNote.toString().trim() : "")
-				+ (enterable > wired ? "\n\n" + (enterable - wired) + " door(s) left unwired - add warps with the Warp tool when ready." : "");
+				+ (enterable > wired ? "\n\n" + (enterable - wired) + (layout
+						? " door(s) received no new warp. Existing warps are retained. Check their positions with the Warp tool."
+						: " door(s) left unwired - add warps with the Warp tool when ready.") : "");
 		final String report = (layout
 				? "Compiled the 40 × 40 layout into zone " + zoneIndex + ", region " + destRegion(r, expectedRegion)
 						+ ".\nRebuilt 3D terrain, movement, collision and props. Check entrances and events in game."

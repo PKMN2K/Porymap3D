@@ -1425,7 +1425,13 @@ public class PaintForm extends JPanel {
             if (deferPack) return;
 			Workspace.packWorkspace(() -> zones.rebuild(() -> {
 				zones.open(zoneIndex);
-				ctrmap.Ui.message(report, "Tile painter", JOptionPane.INFORMATION_MESSAGE);
+				javax.swing.JTextArea details = new javax.swing.JTextArea(report, 17, 52);
+				details.setEditable(false);
+				details.setFont(javax.swing.UIManager.getFont("Label.font"));
+				details.setLineWrap(true);
+				details.setWrapStyleWord(true);
+				details.setCaretPosition(0);
+				ctrmap.Ui.show(null, new javax.swing.JScrollPane(details), report, "Tile painter", JOptionPane.INFORMATION_MESSAGE);
 			}));
 		}
 	}
