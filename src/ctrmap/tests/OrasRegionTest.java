@@ -26,6 +26,11 @@ import java.util.Arrays;
 import java.util.Collections;
 import java.util.EnumMap;
 import java.util.List;
+import java.util.concurrent.CyclicBarrier;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.concurrent.TimeUnit;
 import javax.swing.JScrollPane;
 import javax.swing.SwingUtilities;
 
@@ -131,6 +136,27 @@ public final class OrasRegionTest {
 		});
 	}
 
+	/** Simulate opening the same cold region in the browser preview and the editor. */
+	private static void parallelExtraction(WorkspaceSession ws, byte[] expected) throws Exception {
+		ExecutorService readers = Executors.newFixedThreadPool(4);
+		try {
+			CyclicBarrier ready = new CyclicBarrier(4);
+			List<Future<byte[]>> results = new java.util.ArrayList<>();
+			for (int i = 0; i < 4; i++) {
+				results.add(readers.submit(() -> {
+					ready.await(10, TimeUnit.SECONDS);
+					return Files.readAllBytes(ws.getWorkspaceFile(FIELD_DATA, 1).toPath());
+				}));
+			}
+			for (Future<byte[]> result : results) {
+				check(Arrays.equals(expected, result.get(15, TimeUnit.SECONDS)), "Concurrent extraction lost data");
+			}
+			check(ws.persistPaths().isEmpty(), "Opening a preview staged edits");
+		} finally {
+			readers.shutdownNow();
+		}
+	}
+
 	private static void roundTrip(boolean compressed) throws Exception {
 		File romfs = Scratch.dir("p3d_romfs");
 		fixture(romfs, compressed);
@@ -143,6 +169,7 @@ public final class OrasRegionTest {
 		GARC source = ws.getArchive(FIELD_DATA);
 		byte[] neighbor = source.getStoredEntry(0);
 		byte[] expected = source.getDecompressedEntry(1);
+		parallelExtraction(ws, expected);
 		int offset = MapResizeTest.i32(expected, 4) + 4 + (Y * 40 + X) * 4;
 		check(!Arrays.equals(WATER, Arrays.copyOfRange(expected, offset, offset + 4)), "Distinct brush");
 		System.arraycopy(WATER, 0, expected, offset, WATER.length);

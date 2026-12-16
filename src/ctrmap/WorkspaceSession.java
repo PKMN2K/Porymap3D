@@ -668,10 +668,13 @@ public final class WorkspaceSession implements GameFiles {
 	/**
 	 * The extracted copy of one entry, extracting it first when the
 	 * workspace does not hold it yet. Null when the archive has no such entry.
+	 * The zone browser preview and the editor can request the same file
+	 * concurrently. Guard the existence check through the final rename so
+	 * one worker cannot truncate or move the other's .part file.
 	 */
 	@ctrmap.util.NotAnEdit("it extracts an entry of the dump into the workspace, unchanged, the first time it is"
 		+ " asked for: the bytes it writes are the dump's own, so nothing the user made changes")
-	public File getWorkspaceFile(ArchiveType arc, int fileNum) {
+	public synchronized File getWorkspaceFile(ArchiveType arc, int fileNum) {
 		//IT USED TO POISON THE WORKSPACE ON ONE FAILURE, permanently. The output file was
 		//opened - which CREATES and TRUNCATES it - before the bytes existed, so a null entry
 		//left a 0-byte file and a failed write left a half-written one. The catch logged at
