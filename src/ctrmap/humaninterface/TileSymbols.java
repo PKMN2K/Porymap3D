@@ -182,7 +182,8 @@ public final class TileSymbols {
 		switch (tile) {
 			case 0x21000001: return variant < 5 ? TREE : PINE;
 			case 0x20000000: return variant == 0 ? TUFT : variant < 4 ? LAWN : null;
-			case 0x0600183D: return GRASS;
+			case 0x0440001F:
+			case 0x04400020: return GRASS;
 			case 0x06001A3D: return variant < 3 ? RIPPLE : variant < 7 ? GLINT : null;
 			case 0x23001A40: return FALLS;
 			case 0x20800A02: return variant < 4 ? SAND : GRAIN;

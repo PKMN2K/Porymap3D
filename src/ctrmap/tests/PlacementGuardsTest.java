@@ -767,7 +767,7 @@ public class PlacementGuardsTest {
 	 *  a blocked tile whose code is above 0x01 is one of the game's furniture/object tiles). */
 	static String behaviour(byte[] t) {
 		int b0 = t[0] & 0xFF, b2 = t[2] & 0xFF, b3 = t[3] & 0xFF;
-		if (b2 == 0x18 && b3 == 0x3D) {
+		if (b0 == 4 && (t[1] & 255) == 0x40 && b2 == 0 && (b3 == 0x20 || b3 == 0x1F)) {
 			return "encounter";
 		}
 		if (b2 == 0x1A && b3 == 0x3D) {

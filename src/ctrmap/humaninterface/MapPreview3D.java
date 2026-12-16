@@ -29,7 +29,7 @@ public class MapPreview3D extends GLJPanel implements GLEventListener {
 	/** What this view draws its models with: the drawing left the format classes (F214). */
 	final ctrmap.render.ModelRenderer draw = new ctrmap.render.ModelRenderer();
 
-	private H3DModel model;
+	private H3DModel model, vegetation;
 	private final ShownLoop animator;
 	private float yaw = 0.6f;      // radians, orbit around Y
 	private float pitch = 1.0f;    // radians, look-down angle (0 = horizon, PI/2 = straight down)
@@ -140,8 +140,20 @@ public class MapPreview3D extends GLJPanel implements GLEventListener {
 	 * @return true when there is now geometry on screen
 	 */
 	public boolean setRegion(byte[] modelBytes, List<H3DTexture> worldTextures) {
-		H3DModel next = decode(modelBytes, worldTextures);
-		synchronized (this) {
+        return setRegion(modelBytes, null, worldTextures);
+    }
+
+    /** The encounter grass is a separate model in the same region coordinate frame. */
+    public boolean setRegion(byte[] modelBytes, byte[] grass, List<H3DTexture> worldTextures) {
+        H3DModel next = decode(modelBytes, worldTextures);
+        H3DModel nextGrass = null;
+        if (next != null && grass != null && ctrmap.formats.h3d.BchSections.hasMagic(grass)) {
+            nextGrass = decode(grass,worldTextures);
+            if (nextGrass == null) throw new IllegalArgumentException("Cannot decode the tall grass layer.");
+        }
+        synchronized (this) {
+            if (vegetation != null && vegetation != nextGrass) retired.add(vegetation);
+            vegetation = nextGrass;
 			if (model != null && model != next) {
 				retired.add(model);
 			}
@@ -228,6 +240,12 @@ public class MapPreview3D extends GLJPanel implements GLEventListener {
 			}
 			retired.clear();
 		}
+        drawModel(gl, model);
+        drawModel(gl, vegetation);
+        gl.glFlush();
+    }
+
+    private void drawModel(GL2 gl, H3DModel model) {
 		if (model != null) {
 			if (model.meshes.size() > 0 && model.meshes.get(0).vbo == null) {
 				model.makeAllBOs();
@@ -237,7 +255,6 @@ public class MapPreview3D extends GLJPanel implements GLEventListener {
 				draw.render(gl, model.meshes.get(i), ctrmap.render.ModelRenderer.materialOf(model, i));
 			}
 		}
-		gl.glFlush();
 	}
 
 	@Override
@@ -260,6 +277,8 @@ public class MapPreview3D extends GLJPanel implements GLEventListener {
 		GL2 gl = d.getGL().getGL2();
 		synchronized (this) {
 			retired.add(model);
+            retired.add(vegetation);
+            vegetation = null;
 			for (H3DModel old : retired) {
 				if (old == null) {
 					continue;

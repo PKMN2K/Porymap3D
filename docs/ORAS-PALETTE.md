@@ -23,7 +23,7 @@ In the Brookbend practice map, yellow sand marks the paths and brown boardwalk t
 | Stairs N-S | `20 00 00 6C` | `#B35C41` |
 | Stairs up east | `20 00 00 6A` | `#D98C5F` |
 | Stairs up west | `20 00 00 69` | `#D67857` |
-| Tall grass | `06 00 18 3D` | `#479464` |
+| Tall grass | `04 40 00 20` | `#479464` |
 | Walkable ground | `20 00 00 00` | `#A5D690` |
 | Water | `06 00 1A 3D` | `#348FCA` |
 | Waterfall | `23 00 1A 40` | `#74CDE4` |

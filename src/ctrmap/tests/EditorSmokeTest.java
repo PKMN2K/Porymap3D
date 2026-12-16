@@ -88,7 +88,7 @@ public final class EditorSmokeTest {
             check(tiles.getModel().getSize()==1,"Tile filter");
             tiles.setSelectedIndex(0);
             chosen = ((TileTemplate)tiles.getSelectedValue()).binary;
-            check(chosen==0x0600183d,"Wrong encounter brush");
+            check(chosen==0x04400020,"Wrong encounter brush");
             old = at(12,13);
             check(old != chosen,"Open field should start empty");
             send(MouseEvent.MOUSE_PRESSED,12,13);

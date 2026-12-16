@@ -31,6 +31,8 @@ public class RegionFactory {
 		public byte[] model;
 		public byte[] collision;
 		public byte[] tilemap;
+		/** Full layouts replace GR subfile 5, including the empty layer. Other edits leave it alone. */
+		public byte[] tallGrass;
 		public byte[] props;
 		/** Painted tiles that had no ground under them and took a walkable
 		 *  neighbour's, counted by the composite builder that did it, so what

@@ -1,16 +1,26 @@
 package ctrmap;
 
 import ctrmap.formats.containers.GR;
+import ctrmap.formats.gfcollision.GfColl;
 import ctrmap.formats.h3d.BchMapModel;
 import ctrmap.formats.h3d.BuildingCatalog;
 import ctrmap.formats.h3d.RegionFactory;
+import ctrmap.formats.mapmatrix.MapMatrix;
+import ctrmap.formats.tilemap.LayoutGrass;
 import ctrmap.formats.tilemap.PaintedGeometry;
 import ctrmap.formats.tilemap.PaintedHeights;
 import ctrmap.formats.tilemap.PaintedRegionBuilder;
+import ctrmap.formats.tilemap.TerrainLighting;
 import ctrmap.formats.tilemap.TilePalette;
+import ctrmap.formats.tilemap.Tilemap;
 import ctrmap.formats.zone.WorldGrid;
 import ctrmap.gamedef.ArchiveType;
+import ctrmap.gamedef.GameProfile;
 import java.io.File;
+import java.nio.file.Files;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
 
 /**
  * The map-building engine: paint terrain (grass, tall grass, path, sand, water, rock) onto a 40x40
@@ -339,7 +349,7 @@ public final class MapPainter {
 
 		int srcRegion;
 		boolean firstCell;
-		byte[] model, collision, tilemap, props;
+		byte[] model, collision, tilemap, tallGrass, props;
 	}
 
 	/**
@@ -441,7 +451,157 @@ public final class MapPainter {
 	}
 
 	/**
-	 * Applies the painted edits to the zone. With a {@code touched} mask this is
+	 * Build exactly the bytes used by the layout preview and by the one-cell compiler.
+	 * No writes. Terrain and prefabs both contribute to the donor textures the caller
+	 * loads for preview or carries to the zone at commit.
+	 */
+	public static RegionFactory.BlankContent buildLayout(byte[] donor, TilePalette[][] grid, int[][] height,
+			List<Placed> placed, Map<Integer, Set<String>> texNeeds) {
+		checkLayout(grid, height, placed);
+		return buildLayout(donor, grid, height, placed, texNeeds, new StringBuilder());
+	}
+
+	private static void checkLayout(TilePalette[][] grid, int[][] height, List<Placed> placed) {
+		if (grid == null || height == null || grid.length != DIM || height.length != DIM || placed == null) {
+			throw new IllegalArgumentException("A layout needs a 40 × 40 terrain and height grid and a list of placements.");
+		}
+		boolean floor = false;
+		for (int y = 0; y < DIM; y++) {
+			if (grid[y] == null || height[y] == null || grid[y].length != DIM || height[y].length != DIM) {
+				throw new IllegalArgumentException("Layout row " + y + " must contain 40 tiles and 40 heights.");
+			}
+			for (int x = 0; x < DIM; x++) {
+				if (grid[y][x] == null || height[y][x] < 0 || height[y][x] > 6) {
+					throw new IllegalArgumentException("Tile (" + x + ", " + y + ") needs terrain and an elevation from 0 to 6.");
+				}
+				floor |= grid[y][x].floor;
+			}
+		}
+		if (!floor) {
+			throw new IllegalArgumentException("The layout has no floor. Paint some usable ground first.");
+		}
+		for (Placed p : placed) {
+			if (p == null || p.e == null || p.tx < 0 || p.ty < 0
+					|| p.tx > DIM - p.e.tilesW() || p.ty > DIM - p.e.tilesH()) {
+				throw new IllegalArgumentException("A placed object extends outside the 40 × 40 layout.");
+			}
+		}
+	}
+
+	private static RegionFactory.BlankContent buildLayout(byte[] donor, TilePalette[][] grid, int[][] height,
+			List<Placed> placed, Map<Integer, Set<String>> texNeeds, StringBuilder note) {
+		if (!BchMapModel.isMapModel(donor)) {
+			throw new IllegalArgumentException("The chosen region has no editable BCH map model.");
+		}
+		byte[] source = importBrushMaterials(donor, grid, null, texNeeds);
+		// Retail's projected grass-edge material needs the donor's UVs. On generated
+		// seams the extra ribbon flickers in game, so use the adjoining surfaces.
+		RegionFactory.BlankContent built = PaintedRegionBuilder.build(Workspace.session(), source, grid,
+				height, PaintedHeights.noRamps(), TerrainLighting.daytime(), false);
+		if (!placed.isEmpty()) {
+			note.append(stampPlaced(built, placed, height, null, texNeeds));
+		}
+		built.tallGrass = LayoutGrass.build(Workspace.session(), built.tilemap, height, texNeeds);
+		BchMapModel model = new BchMapModel(built.model);
+		if (!model.validate().isEmpty()) {
+			throw new IllegalStateException("Compiled map model failed validation. " + model.validate().get(0));
+		}
+		boolean geometry = false;
+		for (BchMapModel.MeshGeom mesh : model.geometry()) {
+			if (!mesh.posOk) {
+				throw new IllegalStateException("Mesh " + mesh.meshIndex + " could not be replaced. Choose another region.");
+			}
+			int[] triangles = model.getTriangles(mesh.meshIndex);
+			for (int index : triangles) {
+				if (index < 0 || index >= mesh.vertexCount) {
+					throw new IllegalStateException("An invalid triangle was generated in mesh " + mesh.meshIndex + ".");
+				}
+			}
+			geometry |= triangles.length >= 6;
+		}
+		if (!geometry || new GfColl(built.collision).uniqueTris.isEmpty()
+				|| built.tilemap.length != Tilemap.REGION_BYTES || built.tilemap[0] != DIM || built.tilemap[2] != DIM) {
+			throw new IllegalStateException("The compiled region is missing its 3D surface, collision or movement grid.");
+		}
+		return built;
+	}
+
+	/** Replace one complete region, even when the owning zone spans several cells. */
+	public static String compileLayout(LoadedZone loaded, int zoneIndex, int expectedRegion,
+			TilePalette[][] grid, int[][] height, List<Placed> placed, Host host) throws Exception {
+		return applyToZone(loaded, zoneIndex, grid, height, PaintedHeights.noRamps(), TerrainLighting.daytime(),
+				false, placed, null, host, expectedRegion);
+	}
+
+	private static void checkLayoutTarget(LoadedZone loaded, int zone, int expectedRegion) throws java.io.IOException {
+		if (!Workspace.isValid() || !Workspace.profile().supports(GameProfile.Feature.TILE_PAINTER)
+				|| Workspace.variant() != GameProfile.Variant.RETAIL) {
+			throw new IllegalStateException("Open a retail Omega Ruby or Alpha Sapphire workspace first.");
+		}
+		if (Workspace.session().isReadOnly()) {
+			throw new IllegalStateException("This game is read-only. Compile into a working copy.");
+		}
+		if (zone < 0 || !loaded.isOpen() || loaded.index() != zone || loaded.open().game() != Workspace.game()
+				|| loaded.open().file == null || loaded.open().file.getOriginFile() == null
+				|| !loaded.open().file.getOriginFile().equals(Workspace.getWorkspaceFile(ArchiveType.ZONE_DATA, zone))) {
+			throw new IllegalStateException("The selected zone is no longer open in this workspace. Choose it again.");
+		}
+		int matrix = loaded.open().header.mapmatrixID;
+		MasterTable master = MasterTable.read(Workspace.session());
+		if (master.id(ZoneResource.MAP, zone) != matrix || loaded.open().changedOnDisk().contains("header")) {
+			throw new IllegalStateException("The zone's map changed. Reopen the zone before compiling.");
+		}
+		int[] cell = firstRegionCell(loaded);
+		if (cell == null || cell[0] != expectedRegion) {
+			throw new IllegalStateException("The selected region is no longer the zone's active cell. Choose it again.");
+		}
+		byte[] bytes = Files.readAllBytes(Workspace.getWorkspaceFile(ArchiveType.MAP_MATRIX, matrix).toPath());
+		MapMatrix.Grid cells = MapMatrix.Grid.of(bytes);
+		int references = 0;
+		for (int k = 0; k < cells.cells(); k++) {
+			if (cells.id(k) == expectedRegion) {
+				references++;
+			}
+		}
+		if (references != 1) {
+			throw new IllegalStateException("Region " + expectedRegion + " occurs in " + references
+					+ " map cells. Choose a region used by exactly one cell.");
+		}
+		boolean owned = false;
+		for (int[] own : MapMatrix.regionsOwnedBy(bytes, zone)) {
+			owned |= own[0] == expectedRegion;
+		}
+		if (!owned) {
+			throw new IllegalStateException("The selected cell belongs to a different zone.");
+		}
+		// ensurePrivate forks an entire shared matrix. A private matrix could
+		// still point at the same GR as a separate matrix after manual edits.
+		if (master.sharing(ZoneResource.MAP, zone).isEmpty()) {
+			Set<Integer> checked = new java.util.HashSet<>();
+			checked.add(matrix);
+			for (int i = 0; i < master.zones(); i++) {
+				int other = master.id(ZoneResource.MAP, i);
+				if (!checked.add(other)) {
+					continue;
+				}
+				File edit = Workspace.session().editedEntry(ArchiveType.MAP_MATRIX, other);
+				MapMatrix.Grid there = MapMatrix.Grid.of(edit == null
+						? Workspace.getArchive(ArchiveType.MAP_MATRIX).getDecompressedEntry(other)
+						: Files.readAllBytes(edit.toPath()));
+				for (int k = 0; k < there.cells(); k++) {
+					if (there.id(k) == expectedRegion) {
+						throw new IllegalStateException("Region " + expectedRegion + " is also used by map matrix "
+								+ other + ". Choose an independent region.");
+					}
+				}
+			}
+		}
+	}
+
+	/**
+	 * Applies the painted edits to the zone. An explicit {@code expectedRegion}
+	 * replaces just that cell with the compiled 2D layout. Without one, the
+	 * historical painter modes are retained. With a {@code touched} mask this is
 	 * a COMPOSITE edit: only the touched tiles of the zone's first map cell are
 	 * regenerated and the rest of the region - baked walls, fountains, props,
 	 * collision, movement bytes - is preserved; without one, the full
@@ -466,23 +626,39 @@ public final class MapPainter {
 	 */
 	public static String applyToZone(LoadedZone loaded, int zoneIndex, TilePalette[][] grid, int[][] height, int[][] ramp,
 			ctrmap.formats.tilemap.TerrainLighting lighting, boolean edges, java.util.List<Placed> placed,
-			boolean[][] touched, Host host) throws Exception {
+			boolean[][] touched, Host host, Integer expectedRegion) throws Exception {
 		if (loaded == null || host == null) {
 			throw new IllegalArgumentException("applyToZone must be handed the LoadedZone and a Host to ask");
 		}
 		final boolean composite = touched != null;
+		final boolean layout = expectedRegion != null;
+		if (layout) {
+			if (composite) {
+				throw new IllegalArgumentException("A complete layout cannot also be a partial terrain edit.");
+			}
+			checkLayoutTarget(loaded, zoneIndex, expectedRegion);
+			checkLayout(grid, height, placed);
+		}
 		//Build from the zone's CURRENT geometry; the private copy is made at
 		//commit time. Forking up front repointed the zone's matrix while the
 		//loaded header still named the old one, so firstRegionCell(loaded) no longer
 		//found the zone's own cell and a composite Apply on a shared map skipped
 		//every region and reported "Painted map applied" with nothing painted.
 		GeometryForker.ForkResult src = GeometryForker.currentGeometry(zoneIndex);
+		if (layout && src.oldMatrix != loaded.open().header.mapmatrixID) {
+			throw new IllegalStateException("The selected zone now points to another map. Reopen the zone.");
+		}
+		int[] ownCell = firstRegionCell(loaded);
+		int ownRegion = ownCell != null ? ownCell[0] : -1;
 		java.util.Map<Integer, java.util.Set<String>> texNeeds = new java.util.LinkedHashMap<>();
 		//the shared height frame for buildings/door props/warps: the painted
 		//floors' actual Y (retail-surface-relative in composite mode)
 		float[][] floorY = null;
 		if (composite) {
 			for (int newRegion : src.newRegions) {
+				if (ownRegion >= 0 && newRegion != ownRegion) {
+					continue;
+				}
 				File f = Workspace.getWorkspaceFile(ArchiveType.FIELD_DATA, newRegion);
 				if (f != null) {
 					GR gr = new GR(f, Workspace.session());
@@ -505,8 +681,6 @@ public final class MapPainter {
 		//zones (94 retail zones are), any other cell belongs to a neighbour -
 		//painting it would edit their ground and strand this zone's warps in
 		//their territory.
-		int[] ownCell = firstRegionCell(loaded);
-		int ownRegion = ownCell != null ? ownCell[0] : -1;
 		boolean firstCell = true;
 		String stampNote = "";
 		//painted tiles the map had no ground under: they take a walkable
@@ -515,6 +689,9 @@ public final class MapPainter {
 		int borrowedGround = 0;
 		java.util.List<StagedRegion> staged = new java.util.ArrayList<>();
 		for (int region : src.newRegions) {
+			if (layout && region != expectedRegion) {
+				continue;
+			}
 			File f = Workspace.getWorkspaceFile(ArchiveType.FIELD_DATA, region);
 			if (f == null) {
 				continue;
@@ -533,23 +710,34 @@ public final class MapPainter {
 			//give this map a REAL material for every brush it lacks (an indoor
 			//map has no sand, a cave no grass) instead of silently painting
 			//with whatever mesh happened to be biggest
-			donor = importBrushMaterials(donor, grid, touched, texNeeds);
-			RegionFactory.BlankContent bc = composite
-					? PaintedRegionBuilder.buildComposite(Workspace.session(), donor, gr.getFile(2), gr.getFile(0), grid, height, ramp, touched, lighting, edges)
-					: PaintedRegionBuilder.build(Workspace.session(), donor, grid, height, ramp, lighting, edges);
-			borrowedGround += bc.borrowedGround;
-			if (!placed.isEmpty()) {
-				stampNote = stampPlaced(bc, placed, height, floorY, texNeeds);
+			RegionFactory.BlankContent bc;
+			if (layout) {
+				StringBuilder note = new StringBuilder();
+				bc = buildLayout(donor, grid, height, placed, texNeeds, note);
+				stampNote = note.toString();
+			} else {
+				donor = importBrushMaterials(donor, grid, touched, texNeeds);
+				bc = composite
+						? PaintedRegionBuilder.buildComposite(Workspace.session(), donor, gr.getFile(2), gr.getFile(0), grid, height, ramp, touched, lighting, edges)
+						: PaintedRegionBuilder.build(Workspace.session(), donor, grid, height, ramp, lighting, edges);
+				if (!placed.isEmpty()) {
+					stampNote = stampPlaced(bc, placed, height, floorY, texNeeds);
+				}
 			}
+			borrowedGround += bc.borrowedGround;
 			StagedRegion s = new StagedRegion();
 			s.srcRegion = region;
 			s.firstCell = firstCell;
 			s.model = bc.model;
 			s.collision = bc.collision;
 			s.tilemap = bc.tilemap;
+			s.tallGrass = bc.tallGrass;
 			s.props = bc.props;
 			staged.add(s);
 			firstCell = false;
+		}
+		if (staged.isEmpty()) {
+			throw new IllegalStateException("No editable 3D map model was found for the selected region.");
 		}
 		//Whose area is this? Brush textures and door props go INTO it and 77% of
 		//retail zones share theirs, so the fork is offered here - once, for the
@@ -609,6 +797,9 @@ public final class MapPainter {
 			//already-private zone reuses its own regions instead of orphaning
 			//another archive append), and the staged bytes land in its own regions.
 			r = GeometryForker.ensurePrivate(zoneIndex);
+			if (layout && (r.oldMatrix != src.oldMatrix || !java.util.Arrays.equals(r.srcRegions, src.srcRegions))) {
+				throw new IllegalStateException("Map regions changed during compilation. Reopen the zone.");
+			}
 			for (StagedRegion s : staged) {
 				int dest = destRegion(r, s.srcRegion);
 				GR gr = new GR(Workspace.getWorkspaceFile(ArchiveType.FIELD_DATA, dest), Workspace.session());
@@ -616,6 +807,9 @@ public final class MapPainter {
 					gr.storeFile(1, s.model);
 					gr.storeFile(2, s.collision);
 					gr.storeFile(0, s.tilemap);
+					if (layout) {
+						gr.storeFile(5, s.tallGrass);
+					}
 				// door props carry ABSOLUTE world coords of the FIRST map cell (where
 				// the warps also go) - storing them into every region would stack
 				// engine-visible duplicates at that one location
@@ -626,6 +820,15 @@ public final class MapPainter {
 						}
 					} else {
 						gr.storeFile(3, (s.firstCell && doorProps != null) ? doorProps : s.props);
+						if (layout && gr.len >= 9) {
+							// No invisible upper walkable floors from the previous model.
+							gr.storeFile(7, RegionFactory.voidTilemap());
+							gr.storeFile(gr.len >= 11 ? 9 : 8, RegionFactory.emptyCollision());
+							if (gr.len >= 11) {
+								gr.storeFile(8, RegionFactory.voidTilemap());
+								gr.storeFile(10, RegionFactory.emptyCollision());
+							}
+						}
 					}
 				} catch (RuntimeException notWritten) {
 					//THE REGION KEEPS ITS OWN NAME ON THE FAILURE, for the same reason the area
@@ -680,11 +883,20 @@ public final class MapPainter {
 				//the one message about the failure was dropped for having failed
 				+ (wireNote.length() > 0 ? "\n" + wireNote.toString().trim() : "")
 				+ (enterable > wired ? "\n\n" + (enterable - wired) + " door(s) left unwired - add warps with the Warp tool when ready." : "");
-		final String report = "Painted map applied to zone " + zoneIndex + " (region(s) "
-				+ java.util.Arrays.toString(r.newRegions) + ").\nDeploy to emulator to walk on it."
-				+ extras;
+		final String report = (layout
+				? "Compiled the 40 × 40 layout into zone " + zoneIndex + ", region " + destRegion(r, expectedRegion)
+						+ ".\nRebuilt 3D terrain, movement, collision and props. Check entrances and events in game."
+				: "Painted map applied to zone " + zoneIndex + " (region(s) "
+						+ java.util.Arrays.toString(r.newRegions) + ").")
+				+ "\nDeploy to emulator to walk on it." + extras;
 		host.pack(zoneIndex, report);
 		return report;
+	}
+
+	/** Original painter API. A null mask here still means rebuilding every editable region. */
+	public static String applyToZone(LoadedZone loaded, int zoneIndex, TilePalette[][] grid, int[][] height, int[][] ramp,
+			TerrainLighting lighting, boolean edges, List<Placed> placed, boolean[][] touched, Host host) throws Exception {
+		return applyToZone(loaded, zoneIndex, grid, height, ramp, lighting, edges, placed, touched, host, null);
 	}
 
 	/** Where a staged region's bytes belong: its private copy after a fork, or
@@ -872,6 +1084,7 @@ public final class MapPainter {
 	}
 
 	static TilePalette terrainOf(int b0, int b1, int b2, int b3) {
+		if (b0 == 4 && b1 == 0x40 && b2 == 0 && b3 == 0x1F) return TilePalette.TALL_GRASS;
 		for (TilePalette t : TilePalette.values()) {
 			if ((t.tuple[0] & 0xFF) == b0 && (t.tuple[1] & 0xFF) == b1
 					&& (t.tuple[2] & 0xFF) == b2 && (t.tuple[3] & 0xFF) == b3) {
@@ -891,9 +1104,9 @@ public final class MapPainter {
 	 * belongs to a DIFFERENT zone. Painting there edits the neighbour's ground
 	 * and - worse - puts this zone's warps inside the neighbour's territory,
 	 * so the game reports the neighbour's name and runs its story. The zone
-	 * header carries the zone's own world position; the cell containing it is
-	 * the zone's own. The first occupied cell remains the fallback for a
-	 * header whose position lands outside the map.
+	 * header carries the zone's world position. If the ownership grid assigns
+	 * that position to a neighbour, use the first cell the zone actually owns.
+	 * The first occupied cell is the fallback when neither source can resolve one.
 	 *
 	 * @return null when the zone's map holds no region at all
 	 * @throws IllegalStateException naming why, when there is no zone or its map cannot be read.
@@ -917,6 +1130,19 @@ public final class MapPainter {
 		//the zone's own position (X = world x, Y = world z), 720 units per cell
 		int ownX = loaded.open().header.X / 720;
 		int ownY = loaded.open().header.Y / 720;
+		if (grid.hasZoneLayer && loaded.index() >= 0) {
+			// A few retail headers name a common point for multiple zones.
+			// Resolve those before cutting the model or calculating door coordinates.
+			int[][] owned = MapMatrix.regionsOwnedBy(mm, loaded.index());
+			for (int[] cell : owned) {
+				if (cell[1] == ownX && cell[2] == ownY) {
+					return cell;
+				}
+			}
+			if (owned.length > 0) {
+				return owned[0];
+			}
+		}
 		if (ownX >= 0 && ownY >= 0 && ownX < w && ownY < h) {
 			int id = grid.id(ownX, ownY);
 			if (id != 0xFFFF) {

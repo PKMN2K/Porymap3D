@@ -68,7 +68,7 @@ public final class EditorDesk {
     }
 
     public EditorDesk(JFrame frame, JPanel world, TileMapPanel map, TileEditForm form,
-            MapBrowser browser, Runnable open, Runnable store, IntConsumer choose, Runnable restore) {
+            MapBrowser browser, Runnable open, Runnable store, IntConsumer choose, Runnable restore, Runnable design) {
         this.map = map;
         this.form = form;
         this.frame = frame;
@@ -82,7 +82,7 @@ public final class EditorDesk {
         title.setName("activeMap");
         confirm = new Timer(3000, e -> saveState.setText(""));
         confirm.setRepeats(false);
-        frame.add(header(open, store), BorderLayout.NORTH);
+        frame.add(header(open, store, design), BorderLayout.NORTH);
         reset = button("Reset map", restore);
         reset.setToolTipText("Return this practice map to its original layout");
         practiceHelp = tips();
@@ -198,7 +198,7 @@ public final class EditorDesk {
         return bar;
     }
 
-    private JPanel header(Runnable open, Runnable store) {
+    private JPanel header(Runnable open, Runnable store, Runnable design) {
         JPanel h = new JPanel(new BorderLayout(16,0));
         h.setBorder(new EmptyBorder(9,17,9,15));
         h.setBackground(INK);
@@ -228,6 +228,12 @@ public final class EditorDesk {
         game.setBackground(new Color(0x304b68));
         game.setForeground(Color.WHITE);
         game.setToolTipText("Choose an extracted RomFS folder and a separate workspace (Ctrl+O)");
+        JButton mapDesigner = button("Design map…",design);
+        mapDesigner.setName("designMap");
+        mapDesigner.setBackground(new Color(0x304b68));
+        mapDesigner.setForeground(Color.WHITE);
+        mapDesigner.setToolTipText("Paint a 2D layout, preview its 3D terrain and compile to ORAS");
+        actions.add(mapDesigner);
         actions.add(game);
         save.setName("saveMap");
         save.setBackground(new Color(0x7ae0c0));

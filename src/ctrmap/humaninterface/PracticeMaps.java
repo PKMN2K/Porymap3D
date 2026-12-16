@@ -166,6 +166,13 @@ public final class PracticeMaps {
 				throw new IOException("The practice file failed its integrity check.\n" + path);
 			}
 		}
+		// Version 0.1 used a water tuple for its practice-only tall grass brush.
+		// Upgrade those files in memory, never rewrite a user's retail movement data.
+		for (int i = 0; i < data.length; i += 4) {
+			if (data[i] == 6 && data[i+1] == 0 && data[i+2] == 0x18 && data[i+3] == 0x3D) {
+				for (int b = 0; b < 4; b++) data[i+b] = (byte)TilePalette.TALL_GRASS.tuple[b];
+			}
+		}
 		return data;
 	}
 

@@ -1199,7 +1199,48 @@ public class PaintForm extends JPanel {
 		}
 	}
 
-	private boolean applying;
+	private LayoutDesigner designer;
+
+    /** Retain the saved layout when switching between practice and a real game. */
+    public void designMap(javax.swing.JFrame owner, boolean practice) {
+        if (designer == null) designer = new LayoutDesigner(owner, map);
+        LayoutTarget target = null;
+        String note = "Open a copy of your ORAS game and select a zone.";
+        if (!practice && Workspace.isValid() && Workspace.profile().supports(GameProfile.Feature.TILE_PAINTER)
+                && Workspace.variant() == GameProfile.Variant.RETAIL && loadedZone.isOpen()) {
+            try {
+                target = new LayoutTarget(loadedZone, this);
+            } catch (RuntimeException problem) {
+                note = ctrmap.Ui.reason(problem);
+            }
+        }
+        designer.showDesign(target, practice, note);
+    }
+
+    boolean compileDesign(ctrmap.MapLayout design, int zone, int region) throws Exception {
+        if (pendingTerrain()) {
+            throw new IllegalStateException("Apply or discard pending edits in Terrain before replacing the region.");
+        }
+        if (!openEditors.saveAll(true)) return false;
+        regenTimer.stop();
+        regenEpoch++;
+        restoreRealModel();
+        Prompts prompts = new Prompts(zoneList, ops, reread);
+        prompts.deferPack = true;
+        String report;
+        try (ctrmap.WorkspaceUnit unit = ctrmap.WorkspaceUnit.begin("Compile layout to zone " + zone, Workspace.session())) {
+            report = MapPainter.compileLayout(loadedZone, zone, region, design.ground, design.level, design.objects, prompts);
+            ctrmap.WorkspaceUnit.inMemory(reread, reread);
+            ops.keep(unit.commitKeeping());
+        }
+        // Release the modal designer and finish the undo record before initiating the pack and zone reload.
+        seededZone = -1;
+        prompts.deferPack = false;
+        javax.swing.SwingUtilities.invokeLater(() -> prompts.pack(zone, report));
+        return true;
+    }
+
+    private boolean applying;
     public boolean pendingTerrain() {
         return !applying && paintsTheOpenZone() && painted();
     }
@@ -1301,6 +1342,7 @@ public class PaintForm extends JPanel {
 	 * only part of it that is UI, and they live with the panel that already names everything they use.
 	 */
 	public static final class Prompts implements MapPainter.Host {
+        private boolean deferPack;
 
 		private final ZoneList zones;
 		private final SaveHistory ops;
@@ -1380,6 +1422,7 @@ public class PaintForm extends JPanel {
 
 		@Override
 		public void pack(int zoneIndex, String report) {
+            if (deferPack) return;
 			Workspace.packWorkspace(() -> zones.rebuild(() -> {
 				zones.open(zoneIndex);
 				ctrmap.Ui.message(report, "Tile painter", JOptionPane.INFORMATION_MESSAGE);

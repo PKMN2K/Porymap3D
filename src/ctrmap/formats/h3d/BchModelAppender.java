@@ -10,6 +10,7 @@ import java.util.TreeSet;
 import static ctrmap.util.LittleEndian.i32;
 import static ctrmap.util.LittleEndian.putI32;
 import static ctrmap.util.LittleEndian.putU16;
+import static ctrmap.util.LittleEndian.u16;
 
 /**
  * Appends a MESH + MATERIAL copied from a donor map model into a target map
@@ -174,6 +175,25 @@ public class BchModelAppender {
         return sp;
     }
 
+    /** Mesh node IDs index the target's visibility bitset. A donor can have more
+     * nodes (e.g. cliff node 27 from region 364, versus just 24 nodes in region 6). */
+    private static int visibleNode(BchMapModel target, int donorNode) {
+        int count = i32(target.raw, target.modelPtr + 0x80);
+        if (count == 0) return 0; // no visibility table
+        int bits = target.ptr(target.modelPtr + 0x7C);
+        if (count < 0 || count > 65536 || bits < target.contentsAddr
+                || bits > target.contentsAddr + target.contentsLen - (count + 7) / 8) {
+            throw new IllegalStateException("Invalid mesh visibility table in target map.");
+        }
+        if (donorNode < count && (target.raw[bits + donorNode / 8] & (1 << (donorNode % 8))) != 0) {
+            return donorNode;
+        }
+        for (int node = 0; node < count; node++) {
+            if ((target.raw[bits + node / 8] & (1 << (node % 8))) != 0) return node;
+        }
+        throw new IllegalStateException("The target map has no visible mesh node.");
+    }
+
     /**
      * Appends donor submesh {@code dj} (and its material, named {@code newName})
      * to the target. In order: parse both and take the target's landmarks;
@@ -321,6 +341,7 @@ public class BchModelAppender {
         // new mesh hdr
         System.arraycopy(D, ds.meshHdr, newC, newMeshHdrAbs-C, 0x38);
         putI32(newC, newMeshHdrAbs-C+0x00, N);
+        putU16(newC, newMeshHdrAbs-C+0x04, visibleNode(t, u16(D, ds.meshHdr+0x04)));
         putI32(newC, newMeshHdrAbs-C+0x08, newMeshCmdRel+(ds.meshCmdBeg-ds.meshCmdBeg));
         putI32(newC, newMeshHdrAbs-C+0x10, newSubAbs-C);
         putI32(newC, newMeshHdrAbs-C+0x18, newMeshCmdRel+(ds.disCmdBeg-ds.meshCmdBeg));

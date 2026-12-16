@@ -1,4 +1,4 @@
-# Porymap3D 0.1 · ORAS map editor
+# Porymap3D 0.2 · ORAS map editor
 
 Porymap3D is a Porymap-inspired desktop fork of CTRMap-F5. It edits an extracted copy of Pokémon Omega Ruby or Alpha Sapphire. The map list, movement palette, symbols and three practice maps are new in this fork. The 3D renderer, archive writers and terrain tools come from CTRMap-F5. This is an early build. No game files are included.
 
@@ -6,14 +6,28 @@ Porymap3D is a Porymap-inspired desktop fork of CTRMap-F5. It edits an extracted
 
 Extract the entire Porymap3D folder. Keep the app and runtime folders beside Porymap3D.exe. Double-click the executable. The 64-bit Windows package includes Java. OpenGL 2 is needed for 3D views. You can use the 2D view without 3D acceleration.
 
-## Try the controls without a game
+## Paint a 2D layout and compile it into the game
+
+1. Choose **Design map** in the main header. Choose **Example** to try River terrace. **New** starts a blank grass field. A design covers one 40 × 40 region.
+2. In **Terrain**, select a brush and drag on the map. Use **Rectangle** for a rectangular patch and **Fill** for connected tiles. Right-click samples the active layer. Each stroke is one undo step. Ctrl+Z and Ctrl+Y undo and redo. Turn on **Grid** for tile edges.
+3. In **Height**, paint a level from 0 to 6. Each level is 18 world units. The compiler generates cliff walls between levels. For a walkable slope, paint a matching stair brush on the higher tile beside a lower one. For a crossing, paint boardwalk tiles over the stream between level banks.
+4. In **Objects**, filter the catalog for a building, tree or sign. Click the top-left tile of its footprint on flat ground. Red marks an overlap, uneven ground or a footprint outside the map. Use **Remove objects** to erase. Painting a new height under an object moves its whole footprint.
+5. **Save layout** writes an editable `.p3l` file. It contains terrain, heights and object references only. Open the file on another machine with the same editor and your own game. **Rotate** and **Expand** control the schematic preview. Object symbols represent their type and footprint.
+6. Close the designer, choose **Open game** and select a separate working copy of an extracted retail Omega Ruby or Alpha Sapphire RomFS. Keep the original untouched. Use a separate workspace folder. Select the destination zone, then return to **Design map**. You can also open any saved layout here.
+7. Confirm the zone, region and cell displayed on the right. **NPCs & warps** marks characters in purple and existing warp anchors in orange. Hover for IDs. These markers belong to the destination and stay out of the saved layout. **Preview game model** (F3) builds the actual 3D terrain, objects, collision and movement in memory. Drag to orbit and scroll to zoom. OpenGL 2 is needed to render this view. Without it, the editor can still validate and compile.
+8. **Compile to zone** replaces all 1,600 tiles, the 3D ground, collision, region props and additional movement and collision layers. It uses the zone's own cell and isolates a shared map. Agree to a private area copy if prompted to import textures. Decide whether to wire doors or signs. If you placed the buildings over existing entrances that lead to the rooms you want, choose **Skip** for door wiring to keep the original warps. The whole workspace is then packed into the working RomFS.
+9. Review NPCs, triggers, door destinations, encounter tables and entrances. Existing records keep their original positions, even if you moved a house or changed its elevation. The door tile alone does not create a warp. Tall grass uses the zone's encounter settings. Check neighboring map edges and replace obsolete warps before testing. **File → Deploy to emulator (mod)** prepares the changes for play. Use a separate save for tests.
+
+For a small edit that should preserve existing geometry, use **Terrain** on the main map. Use **Design map** for complete region replacement. The compiler targets existing game data and produces a mod for the original game.
+
+## Try the movement controls without a game
 
 1. The first launch opens Brookbend. Choose Open Field in the left list for a blank map.
 2. Choose Tall grass on the right. Click or drag on the map to paint. Select Rectangle and drag from corner to corner to fill an area. Right-click with Brush or Rectangle to sample a tile. Each drag is one undo step.
 3. Press Ctrl+Z to undo and Ctrl+Y to redo. Use the mouse wheel to zoom and Fit to see the whole map. Toggle Grid for cell boundaries or turn off Symbols to see flat movement colors.
 4. Use Save practice or Ctrl+S. Reopen the map to see your work. Practice files live in Porymap3D/Practice under your user folder. Reset map restores the example. Save again to replace your saved layout.
 
-Practice maps contain only movement data. They have no game models, events, textures or playable export. After setting up a game you can launch Porymap3D.exe with the --practice argument to return here.
+Practice maps contain only movement data. Choose **Design map → Copy practice map** to convert the current movement grid. Conversion starts flat. Plain ground becomes grass and blocked cells become rock. Replace the cottage symbols with real objects and review paths and height before compiling. After setting up a game you can launch Porymap3D.exe with the --practice argument to return here.
 
 ## Edit an ORAS map
 
@@ -26,10 +40,18 @@ Practice maps contain only movement data. They have no game models, events, text
 
 ## Scope
 
-The first target is ORAS. X/Y support inherited from CTRMap-F5 is limited to viewing and geometry. Generation 7 is unsupported. The Terrain painter works on one 40 × 40 region at a time. Appended zones beyond the original 536 have a known field-script limitation. Use existing zones for scripted content. A real ORAS game and emulator are still needed to verify gameplay.
+The first target is ORAS. X/Y support inherited from CTRMap-F5 is limited to viewing and geometry. Generation 7 is unsupported. The Terrain painter works on one 40 × 40 region at a time. Appended zones beyond the original 536 have a known field-script limitation. Use existing zones for scripted content. Use the emulator to check the resulting gameplay in your destination zone.
 
 ## Credits and source
 
-Modified on 2026-12-13 for Porymap3D, based on hdent1232/CTRMap-F5 at f7116f2, derived from HelloOO7's CTRMap. The upstream project references pk3DS research by Kaphotics and contributors. Porymap is the interface inspiration. This fork does not bundle pk3DS, Porymap or a game. The upstream self-updater is disabled.
+Modified on 2026-12-16 for Porymap3D, based on hdent1232/CTRMap-F5 at f7116f2, derived from HelloOO7's CTRMap. The upstream project references pk3DS research by Kaphotics and contributors. Porymap is the interface inspiration. This fork does not bundle pk3DS, Porymap or a game. The upstream self-updater is disabled.
 
 Source and build instructions are at https://github.com/PKMN2K/Porymap3D . The editor is distributed under GPLv3. See LICENSE, docs/COMPONENTS.txt in the Windows package and the accompanying notices for FlatLaf 3.6.2, JOGL and GlueGen. FlatLaf is distributed under Apache 2.0.
+
+## Optional check using a retail dump
+
+After building the editor, run this command from the project folder. On Windows, separate the two classpath entries with a semicolon. The test creates its own copy of the required archives. It builds a sample layout, checks the preview against the packed files in a fresh workspace and compares the other original field entries.
+
+```sh
+java -ea -Xmx1536m -cp "build/classes:lib/*" ctrmap.tests.OrasLayoutRoundTrip /path/to/RomFS 6 --objects
+```

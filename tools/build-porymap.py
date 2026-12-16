@@ -16,7 +16,7 @@ from tempfile import TemporaryDirectory
 
 ROOT = Path(__file__).resolve().parents[1]
 CLASSES = ROOT / 'build/classes'
-TESTS = ('DemoMapTest', 'PracticeMapsTest', 'OrasRegionTest', 'EditorSmokeTest')
+TESTS = ('DemoMapTest', 'PracticeMapsTest', 'OrasRegionTest', 'LayoutCompilerTest', 'LayoutDesignerTest', 'EditorSmokeTest')
 
 
 def run(*cmd, timeout=240):

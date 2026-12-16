@@ -2,7 +2,7 @@
 
 [![Build Windows x64](https://github.com/PKMN2K/Porymap3D/actions/workflows/porymap3d.yml/badge.svg)](https://github.com/PKMN2K/Porymap3D/actions/workflows/porymap3d.yml)
 
-A Porymap-inspired desktop map editor for **Pokémon Omega Ruby and Alpha Sapphire**, forked from [CTRMap-F5](https://github.com/hdent1232/CTRMap-F5). Browse zones, paint movement tiles, and switch to the 3D terrain tools from the same window.
+A Porymap-inspired desktop map editor for **Pokémon Omega Ruby and Alpha Sapphire**, forked from [CTRMap-F5](https://github.com/hdent1232/CTRMap-F5). Paint a top-down layout, preview the textured 3D model and compile it into a region of your game.
 
 **[Windows builds](https://github.com/PKMN2K/Porymap3D/actions/workflows/porymap3d.yml)** · [Getting started](PORYMAP3D.md) · [Movement palette](docs/ORAS-PALETTE.md)
 
@@ -10,13 +10,19 @@ Open a successful run and choose **Porymap3D-Windows-x64** under Artifacts. Extr
 
 ![Porymap3D editing the original Brookbend practice map](docs/Porymap3D.png)
 
-## Phase 1
+## Map designer · 0.2
+
+Choose **Design map** in the header, then **New** for a blank 40 × 40 region or **Example** to explore River terrace. Paint terrain and heights, place objects and save the layout as a `.p3l` file. A rotatable sketch works without a game. Open a working copy of a retail ORAS RomFS and select a zone to enable **Preview game model** and **Compile to zone**.
+
+**Compile to zone replaces the entire target region**, including its props and extra layers. It packs the workspace into the working copy. The designer uses the game's own models and textures. Check entrances, NPCs, events, terrain edges and encounters before playing. The [guide](PORYMAP3D.md) explains how to test a mod and which data is retained.
+
+## Movement and partial terrain editing
 
 The first launch opens an original practice map without a game. Three practice layouts let you try the searchable sidebar, tile brush, rectangle tool, sampling, grid, zoom, save and undo. These layouts are separate from game data.
 
-**Open game** starts the setup wizard for your own extracted RomFS. Always work on a copy. Packing and applying terrain can change archives in that folder. **Movement tiles** change how a cell behaves. **Terrain** changes the 3D map and requires **Apply to zone**. Practice files cannot be deployed to a game.
+**Open game** starts the setup wizard for your own extracted RomFS. Always work on a copy. Packing and applying terrain can change archives in that folder. **Movement tiles** change how a cell behaves. **Terrain** changes the 3D map and requires **Apply to zone**. Use **Copy practice map** to start a full design from practice movement tiles. Review the translation before compiling.
 
-The focus is ORAS. This build inherits limited X/Y viewing and geometry support. Generation 7 is unsupported. Automated tests use synthetic data. Retail gameplay still needs independent validation.
+The focus is ORAS. This build inherits limited X/Y viewing and geometry support. Generation 7 is unsupported. CI uses synthetic data. An optional retail integration test compiles, packs and reopens a disposable copy of your extracted game. Test gameplay for each map and game version separately.
 
 ## Build from source
 

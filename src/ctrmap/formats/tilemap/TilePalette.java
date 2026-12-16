@@ -10,7 +10,7 @@ import java.awt.Color;
  * walkable collision floor, and a swatch color for the paint UI.
  *
  * <p>Tuples measured from retail (byte order = tilemap file bytes 0..3):
- * ground {@code 20 00 00 00}, tall grass {@code 06 00 18 3D} (wild encounters),
+ * ground {@code 20 00 00 00}, tall grass {@code 04 40 00 20} (wild encounters),
  * water {@code 06 00 1A 3D} (surf), wall/void {@code 21 00 00 01},
  * sand {@code 20 80 0A 02}.
  */
@@ -18,7 +18,7 @@ public enum TilePalette {
 
 	GRASS("Grass", new int[]{0x20, 0x00, 0x00, 0x00}, true, true, 0x6DBE5A,
 			new String[]{"chip_kusa", "kusa", "grass", "happa", "shiba"}),
-	TALL_GRASS("Tall grass (wild Pokemon)", new int[]{0x06, 0x00, 0x18, 0x3D}, true, true, 0x2E7D32,
+	TALL_GRASS("Tall grass (wild Pokemon)", new int[]{0x04, 0x40, 0x00, 0x20}, true, true, 0x2E7D32,
 			new String[]{"kusa", "grass", "happa"}),
 	PATH("Path / dirt", new int[]{0x20, 0x00, 0x00, 0x00}, true, true, 0xC2A76A,
 			new String[]{"soil", "michi", "road", "path", "chip_wood", "wood", "dirt"}),
@@ -132,7 +132,7 @@ public enum TilePalette {
 	 */
 	public static String behaviourOf(byte[] t) {
 		int b0 = t[0] & 0xFF, b2 = t[2] & 0xFF, b3 = t[3] & 0xFF;
-		if (b3 == 0x3D && b2 == 0x18) {
+		if (b0 == 0x04 && (t[1] & 0xFF) == 0x40 && b2 == 0 && (b3 == 0x20 || b3 == 0x1F)) {
 			return "encounter";
 		}
 		if (b3 == 0x3D && b2 == 0x1A) {

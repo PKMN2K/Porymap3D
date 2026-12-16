@@ -906,7 +906,7 @@ public class CtrmapMainframe {
         jsp.setContinuousLayout(true);
         desk = new EditorDesk(frame, tileEditMasterPnl, mTileMapPanel, mTileEditForm,
             mZonePnl.createMapBrowser(), this::setupGame, this::saveAllAction,
-            this::practiceMap, this::resetPractice);
+            this::practiceMap, this::resetPractice, () -> mPaintForm.designMap(frame,practice));
         zoneHistory.addListener(desk::refresh);
         tileEditMasterPnl.add(jsp, BorderLayout.CENTER);
 
@@ -2022,7 +2022,7 @@ public class CtrmapMainframe {
 
 	/** What Help > About says: this build, this project, and whose work it stands on. */
 	private static String aboutText() {
-		return "Porymap3D 0.1   •   ORAS map editor\nhttps://github.com/PKMN2K/Porymap3D\n\nBased on CTRMap-F5 1.0.5 and later changes\n"
+		return "Porymap3D 0.2   •   ORAS map editor\nhttps://github.com/PKMN2K/Porymap3D\n\nBased on CTRMap-F5 1.0.5 and later changes\n"
 				+ "https://github.com/" + ctrmap.update.UpdateChecker.REPO + "\n\n"
 				+ "A map and game-data editor for Pokemon Omega Ruby and Alpha Sapphire, a fork of\n"
 				+ "CTRMap by HelloOO7 (github.com/HelloOO7/CTRMap, 2019).\n\n"

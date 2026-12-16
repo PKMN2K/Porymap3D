@@ -51,7 +51,7 @@ public final class PaintedGeometry {
 	static final float FLOOR_UV = 1f / 72f;
 
 	/** How far the water surface sits below the ground it runs through. */
-	static final float WATER_SINK = 7f;
+	public static final float WATER_SINK = 7f;
 
 	/** One tile-boundary segment where water meets land at the same height. */
 	static final class ShoreEdge {
