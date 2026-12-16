@@ -64,6 +64,7 @@ def build_jar():
             if content[:4] != bytes.fromhex('cafebabe') or int.from_bytes(content[6:8], 'big') > 61:
                 raise SystemExit(f'{name} cannot run on the bundled Java 17 runtime')
             put(jar, name, content)
+        put(jar, 'ctrmap/resources/porymap_animation.py', (ROOT / 'tools/porymap_animation.py').read_bytes())
         for file in sorted((ROOT / 'src/ctrmap/resources').rglob('*')):
             if file.is_file() and file.suffix != '.java':
                 put(jar, file.relative_to(ROOT / 'src').as_posix(), file.read_bytes())
@@ -72,7 +73,8 @@ def build_jar():
             raise SystemExit('Editor JAR failed CRC verification')
         for name in ('ctrmap/CtrmapMainframe.class', 'ctrmap/resources/DefaultTileset.mets',
                      'ctrmap/resources/OrasTileset.mets', 'ctrmap/resources/oras_terrain.tsv',
-                     'ctrmap/resources/version.properties', *(f'ctrmap/tests/{s}.class' for s in PRACTICE)):
+                     'ctrmap/resources/porymap_animation.py', 'ctrmap/resources/trainer-slots.tsv',
+                     'ctrmap/humaninterface/AnimationStudio.class', 'ctrmap/resources/version.properties', *(f'ctrmap/tests/{s}.class' for s in PRACTICE)):
             app.getinfo(name)
     return data.getvalue()
 
@@ -81,6 +83,7 @@ def documentation(add, launcher):
     guide = (ROOT / 'PORYMAP3D.md').read_text(encoding='utf-8-sig')
     add('QUICKSTART.md', guide.encode('utf-8'))
     add('START-HERE.txt', guide.replace('\n', '\r\n').encode('utf-8-sig'))
+    add('blender/porymap_animation.py', (ROOT / 'tools/porymap_animation.py').read_bytes())
     add('LICENSE', (ROOT / 'LICENSE').read_bytes())
     add('docs/ORAS-PALETTE.md', (ROOT / 'docs/ORAS-PALETTE.md').read_bytes())
     add('docs/CTRMap-F5-QUICKSTART.md', (ROOT / 'QUICKSTART.md').read_bytes())

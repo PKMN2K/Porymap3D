@@ -68,7 +68,7 @@ public final class EditorDesk {
     }
 
     public EditorDesk(JFrame frame, JPanel world, TileMapPanel map, TileEditForm form,
-            MapBrowser browser, Runnable open, Runnable store, IntConsumer choose, Runnable restore, Runnable design) {
+            MapBrowser browser, Runnable open, Runnable store, IntConsumer choose, Runnable restore, Runnable design, Runnable animate) {
         this.map = map;
         this.form = form;
         this.frame = frame;
@@ -82,7 +82,7 @@ public final class EditorDesk {
         title.setName("activeMap");
         confirm = new Timer(3000, e -> saveState.setText(""));
         confirm.setRepeats(false);
-        frame.add(header(open, store, design), BorderLayout.NORTH);
+        frame.add(header(open, store, design, animate), BorderLayout.NORTH);
         reset = button("Reset map", restore);
         reset.setToolTipText("Return this practice map to its original layout");
         practiceHelp = tips();
@@ -198,7 +198,7 @@ public final class EditorDesk {
         return bar;
     }
 
-    private JPanel header(Runnable open, Runnable store, Runnable design) {
+    private JPanel header(Runnable open, Runnable store, Runnable design, Runnable animate) {
         JPanel h = new JPanel(new BorderLayout(16,0));
         h.setBorder(new EmptyBorder(9,17,9,15));
         h.setBackground(INK);
@@ -233,6 +233,12 @@ public final class EditorDesk {
         mapDesigner.setBackground(new Color(0x304b68));
         mapDesigner.setForeground(Color.WHITE);
         mapDesigner.setToolTipText("Paint a 2D layout, preview its 3D terrain and compile to ORAS");
+        JButton animation = button("Animation Studio…",animate);
+        animation.setName("animationStudio");
+        animation.setBackground(new Color(0x304b68));
+        animation.setForeground(Color.WHITE);
+        animation.setToolTipText("Edit ORAS trainer actions, import from Blender and build a mod");
+        actions.add(animation);
         actions.add(mapDesigner);
         actions.add(game);
         save.setName("saveMap");

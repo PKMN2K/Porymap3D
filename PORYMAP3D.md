@@ -1,10 +1,36 @@
-# Porymap3D 0.2 · ORAS map editor
+# Porymap3D 0.3 · ORAS maps and trainer animations
 
 Porymap3D is a Porymap-inspired desktop fork of CTRMap-F5. It edits an extracted copy of Pokémon Omega Ruby or Alpha Sapphire. The map list, movement palette, symbols and three practice maps are new in this fork. The 3D renderer, archive writers and terrain tools come from CTRMap-F5. This is an early build. No game files are included.
 
 ## Start on Windows
 
 Extract the entire Porymap3D folder. Keep the app and runtime folders beside Porymap3D.exe. Double-click the executable. The 64-bit Windows package includes Java. OpenGL 2 is needed for 3D views. You can use the 2D view without 3D acceleration.
+
+## Create a trainer animation
+
+**Animation Studio** opens from the main header, including in practice mode. It reads an extracted Omega Ruby or Alpha Sapphire RomFS, or a previous mod's romfs folder containing the relevant archive. This window writes a separate LayeredFS mod. It works independently of the map editor's workspace and Save button.
+
+1. Click **Open trainer**. Browse to the folder containing the `a` directory. For the male player choose **Overworld** entry **172** or **Battle** entry **27**. Select an action on the left. Overworld slot **3** is walking. Only entries with a supported GF1 motion bank can open.
+2. To animate inside the editor, scrub to a pose you like. Choose **New from this pose**, name your action and set its length. A 31-sample action spans one second at 30 fps. To edit an existing action, skip this step.
+3. Pick a joint directly in the preview or use the joint list. Set the frame, enter rotation offsets in degrees or translation offsets in game units, then press **Set key**. A diamond marks each key for that joint. For example, set a forearm offset of 30 degrees in the middle of a new action and press **Play**. Offsets ease back to zero at the endpoints unless you key them. Use **Remove**, **Undo** or **Redo** to revise key edits.
+4. Drag to orbit, Shift-drag to pan, scroll to zoom and double-click to reset. The preview draws a skeleton and head guide. Check the actual skin, equipment and floor contact in the game.
+5. **Retime action** bakes the current offsets and changes the sample count. **Match slot** fits an action to the original duration. This is useful for walking because the game still controls how far the trainer moves each step. Review fast gestures and foot contact after retiming.
+6. **Save action** writes a portable `.p3a`. This stores the resulting samples. Reopening the file gives you a new base for edits. Key handles and undo history last for the current editing session.
+7. **Build mod** offers a destination slot. Select the existing action you want to replace, then choose a separate mod folder. The writer reopens the new archive, verifies the joint samples and checks the other records before completing. If a destination archive already exists, load that mod's romfs as your source and choose a different output folder. To stack multiple changes to the same archive, always start the next edit from the most recent output.
+
+### Use Blender actions
+
+Choose **Import action** and open a compatible `.blend` or a saved `.p3a`. Blender is only required to read a Blender project. On first use select your installed Blender executable. Choose an action from the list. The editor runs Blender in the background with automatic script execution disabled. Use trusted projects and bake any motion that needs custom drivers first. Use Blender 4.3 or later, preferably the version used to save the project.
+
+Animate a matching ORAS trainer armature with the game's joint names, hierarchy, rest axes and scale. The exporter samples pose bones beneath Origin, including Origin for root motion, at one sample per Blender frame. Author at 30 fps. The target trainer controls the foot coordinate convention during direct import. The editor checks joint names. It does not retarget unrelated rigs or verify their bind transforms. Field and battle rigs are distinct.
+
+For manual export, install `blender/porymap_animation.py` as a Blender add-on, select a compatible armature and its active action, then use **File → Export → Porymap3D Trainer Action**. Standalone export uses known rig identifiers. On a custom armature set the Boolean property `p3a_world_feet` to true for model-space foot targets or false for local feet. Direct import is recommended when you have the target game.
+
+### Test the result
+
+The output includes `romfs/a/0/2/1` for field motion or `romfs/a/1/3/3` for battle motion. Use your game's mod directory with the relative path starting at `romfs`. Keep a separate backup of any mod that already supplies the same archive. Restart the game and perform the original action. Remove the mod to revert.
+
+Only skeletal animation changes. Existing scripts still decide which slot to play and for how long. An unused ID stores the motion but needs a game event to call it. A longer animation can be cut short or drift out of sync with sounds, camera cuts or face textures. Models, prop visibility, material tracks, hit timing and event scripts stay unchanged. Hardware limits can be tighter than the editor's 2–4096 sample range. Test your target build before sharing a patch.
 
 ## Paint a 2D layout and compile it into the game
 

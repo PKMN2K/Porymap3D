@@ -1,0 +1,118 @@
+FIELD	172	1	Stand
+FIELD	172	3	Walk
+FIELD	172	4	High steps
+FIELD	172	5	Run
+FIELD	172	6	Jump
+FIELD	172	7	Step
+FIELD	172	8	Mach Bike - stop
+FIELD	172	9	Mach Bike - pedal
+FIELD	172	10	Mach Bike - jump
+FIELD	172	11	Mach Bike - brake
+FIELD	172	12	Acro Bike - stop
+FIELD	172	13	Acro Bike - pedal
+FIELD	172	14	Acro Bike - jump
+FIELD	172	15	Acro Bike - hop
+FIELD	172	16	Acro Bike - brake
+FIELD	172	17	Acro Bike - wheelie
+FIELD	172	18	Acro Bike - moving wheelie
+FIELD	172	19	Acro Bike - wheelie jump
+FIELD	172	20	Acro Bike - bunny hop
+FIELD	172	21	Acro Bike - lift front wheel
+FIELD	172	22	Acro Bike - lift wheel while moving
+FIELD	172	23	Acro Bike - lower front wheel
+FIELD	172	24	Acro Bike - lower wheel while moving
+FIELD	172	40	Surf
+FIELD	172	86	Sit
+FIELD	172	87	Sit down
+FIELD	172	88	Stand up
+FIELD	172	92	Reach into bag
+FIELD	172	93	Put item back in bag
+FIELD	172	94	Offer hand
+FIELD	172	99	Notebook - open
+FIELD	172	100	Notebook - write
+FIELD	172	101	Notebook - close
+FIELD	172	102	Bend down
+FIELD	172	103	Bent stance
+FIELD	172	104	Straighten
+FIELD	172	110	Sneak
+FIELD	172	111	Turn and look
+FIELD	172	112	Look ahead
+FIELD	172	113	Seated pause
+FIELD	172	117	Extend right arm
+FIELD	172	118	Raise right hand
+FIELD	172	119	Dowsing - stand
+FIELD	172	120	Dowsing - walk
+FIELD	172	121	Dowsing - run
+FIELD	172	149	Kyogre - surface
+FIELD	172	150	Kyogre - underwater
+FIELD	172	151	Sharpedo - surface A
+FIELD	172	152	Sharpedo - surface B
+FIELD	172	153	Sharpedo - underwater A
+FIELD	172	154	Sharpedo - underwater B
+FIELD	172	155	Wailmer - surface
+FIELD	172	159	Kneel
+FIELD	172	170	Sit on the ground
+FIELD	172	171	Sit down on the ground
+FIELD	172	172	Rise from the ground
+FIELD	172	173	Wailmer Pail - draw
+FIELD	172	174	Wailmer Pail - water
+FIELD	172	175	Wailmer Pail - stow
+FIELD	172	176	Reach
+FIELD	172	177	Fish on land - cast
+FIELD	172	178	Fish on land - wait
+FIELD	172	179	Fish on land - tug
+FIELD	172	180	Fish on land - reel
+FIELD	172	181	Fish on land - finish
+FIELD	172	182	Fish on Surf - cast
+FIELD	172	183	Fish on Surf - wait
+FIELD	172	184	Fish on Surf - tug
+FIELD	172	185	Fish on Surf - reel
+FIELD	172	186	Fish on Surf - finish
+FIELD	172	187	Fish on Kyogre - cast
+FIELD	172	188	Fish on Kyogre - wait
+FIELD	172	189	Fish on Kyogre - tug
+FIELD	172	190	Fish on Kyogre - reel
+FIELD	172	191	Fish on Kyogre - finish
+FIELD	172	192	Fish on Wailmer - cast
+FIELD	172	193	Fish on Wailmer - wait
+FIELD	172	194	Fish on Wailmer - tug
+FIELD	172	195	Fish on Wailmer - reel
+FIELD	172	196	Fish on Wailmer - finish
+FIELD	172	237	Two-handed gesture
+BATTLE	27	1	Battle entrance
+BATTLE	27	2	Poké Ball throw
+BATTLE	27	3	Capture gesture
+BATTLE	27	4	Defeat
+BATTLE	27	5	Battle pose
+BATTLE	27	6	Alternate entrance
+BATTLE	27	7	Multi-ball throw
+BATTLE	27	15	Mega Evolution - start
+BATTLE	27	16	Mega Evolution - change
+BATTLE	28	1	Trainer entrance
+BATTLE	28	2	Trainer pose
+BATTLE	28	60	Champion pose
+BATTLE	29	1	Screen pose
+BATTLE	29	2	Rival introduction
+BATTLE	29	4	Story - AD70
+BATTLE	29	5	Story - AD60
+BATTLE	29	6	Pose 02
+BATTLE	29	7	Pose 03
+BATTLE	29	8	Pose 04
+BATTLE	29	9	Pose 07
+BATTLE	29	10	Pose 10
+BATTLE	29	11	Pose 12
+BATTLE	29	12	Pose 18
+BATTLE	29	13	Pose 22
+BATTLE	29	14	Pose 24
+BATTLE	29	15	Pose 25
+BATTLE	29	16	Pose 05
+BATTLE	29	17	Pose 11
+BATTLE	29	19	Cycling - player
+BATTLE	29	20	Cycling - rival
+BATTLE	29	21	Cycling - home
+BATTLE	29	22	Scene 3B - first
+BATTLE	29	23	Scene 3B - second
+BATTLE	29	24	Scene 4 - first
+BATTLE	29	25	Scene 4 - second
+BATTLE	29	27	Story - AD62
+BATTLE	29	28	Cycling - opening

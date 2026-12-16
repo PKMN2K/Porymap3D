@@ -10,6 +10,12 @@ Open a successful run and choose **Porymap3D-Windows-x64** under Artifacts. Extr
 
 ![Porymap3D editing the original Brookbend practice map](docs/Porymap3D.png)
 
+## Animation Studio · 0.3
+
+Open an extracted ORAS trainer bank, pose individual joints, create keyframes, import actions from Blender and preview them on an interactive skeleton. Save editable samples as `.p3a` or compile native GF1 skeletal motion to a new LayeredFS mod. The editor verifies each repacked archive and leaves the source alone. Blender is optional for keyframing and required to import `.blend` projects.
+
+See the [trainer animation guide](PORYMAP3D.md#create-a-trainer-animation) for male player slots, model-space feet, retiming and mod installation. Inserting a clip into an unused slot does not create an event to trigger it. This release targets ORAS trainer motion. It leaves meshes, material tracks, props and event timing unchanged.
+
 ## Map designer · 0.2
 
 Choose **Design map** in the header, then **New** for a blank 40 × 40 region or **Example** to explore River terrace. Paint terrain and heights, place objects and save the layout as a `.p3l` file. A rotatable sketch works without a game. Open a working copy of a retail ORAS RomFS and select a zone to enable **Preview game model** and **Compile to zone**.

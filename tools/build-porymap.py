@@ -16,7 +16,7 @@ from tempfile import TemporaryDirectory
 
 ROOT = Path(__file__).resolve().parents[1]
 CLASSES = ROOT / 'build/classes'
-TESTS = ('DemoMapTest', 'PracticeMapsTest', 'OrasRegionTest', 'LayoutCompilerTest', 'LayoutDesignerTest', 'EditorSmokeTest')
+TESTS = ('DemoMapTest', 'PracticeMapsTest', 'OrasRegionTest', 'LayoutCompilerTest', 'LayoutDesignerTest', 'AnimationStudioTest', 'EditorSmokeTest')
 
 
 def run(*cmd, timeout=240):
@@ -39,6 +39,7 @@ def compile_editor():
         '-cp', 'lib/*', '-d', 'build/classes', '@build/porymap-sources.txt')
     shutil.copytree(ROOT / 'src/ctrmap/resources', CLASSES / 'ctrmap/resources',
                     dirs_exist_ok=True, ignore=shutil.ignore_patterns('*.java'))
+    shutil.copyfile(ROOT / 'tools/porymap_animation.py', CLASSES / 'ctrmap/resources/porymap_animation.py')
     print(f'Compiled {len(sources)} source files into {CLASSES}', flush=True)
 
 
