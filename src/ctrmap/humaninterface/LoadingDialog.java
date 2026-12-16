@@ -71,6 +71,23 @@ public class LoadingDialog extends javax.swing.JPanel {
 		dlg.setVisible(false);
 	}
 
+	/** For long streaming imports whose worker checks cancellation between reads. */
+	public static LoadingDialog cancellable(String description, Runnable cancel) {
+		LoadingDialog progress = makeDialog(description);
+		progress.bar.setIndeterminate(true);
+		if (progress.dlg != null) {
+			javax.swing.JButton stop = new javax.swing.JButton("Cancel");
+			stop.addActionListener(e -> {
+				ctrmap.Ui.offer(stop, "Cancelling the import and cleaning up temporary files…");
+				cancel.run();
+			});
+			progress.dlg.setDefaultCloseOperation(JDialog.DO_NOTHING_ON_CLOSE);
+			progress.dlg.add(stop, java.awt.BorderLayout.SOUTH);
+			progress.dlg.pack();
+		}
+		return progress;
+	}
+
 	public static LoadingDialog makeDialog(String desc) {
 		if (!GraphicsEnvironment.isHeadless()) {
 			onTheEventThread("A progress dialog was made");

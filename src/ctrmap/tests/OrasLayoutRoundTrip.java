@@ -48,12 +48,13 @@ public final class OrasLayoutRoundTrip {
         if (!ok) throw new AssertionError(message);
     }
 
-    private static File copyGame(File source) throws IOException {
+    static File copyGame(File source, ArchiveType... extra) throws IOException {
         check(GameProfile.detect(source) == ORAS, "Expected an extracted ORAS RomFS");
         File game = Scratch.dir("layout-romfs-");
         List<String> files = new ArrayList<>();
         files.add(ORAS.detectFile());
         for (ArchiveType type : WorkspaceSession.requiredArchives()) files.add(ORAS.archivePath(type));
+        for (ArchiveType type : extra) if (!files.contains(ORAS.archivePath(type))) files.add(ORAS.archivePath(type));
         for (String path : files) {
             File destination = new File(game, path);
             Files.createDirectories(destination.getParentFile().toPath());
@@ -77,7 +78,7 @@ public final class OrasLayoutRoundTrip {
         return MapMatrix.Grid.of(Workspace.getArchive(MAP_MATRIX).getDecompressedEntry(loaded.open().header.mapmatrixID));
     }
 
-    private static final class Host implements MapPainter.Host {
+    static final class Host implements MapPainter.Host {
         boolean packed;
         @Override public AreaForker.ForkResult ownArea(LoadedZone loaded, int zone, String why) {
             try {
@@ -111,7 +112,7 @@ public final class OrasLayoutRoundTrip {
         throw new AssertionError("Missing object " + name);
     }
 
-    private static void matchesPreview(byte[] preview, byte[] packed, String kind) {
+    static void matchesPreview(byte[] preview, byte[] packed, String kind) {
         // The native GR writer aligns subfiles to 128 bytes with zero padding.
         int length = (preview.length + 127) / 128 * 128;
         check(Arrays.equals(Arrays.copyOf(preview, length), packed), "Preview and packed " + kind + " differ");

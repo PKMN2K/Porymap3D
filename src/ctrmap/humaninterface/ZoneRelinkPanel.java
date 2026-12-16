@@ -24,7 +24,7 @@ import javax.swing.SpinnerNumberModel;
 
 /**
  * Re-link a zone, in the Zone Loader's column: for each thing the zone's header names - its map, area, story
- * text and script - what it names now and who shares it, what it named as the game shipped and who shared
+ * text and script tag - what it names now and who shares it, what it named as the game shipped and who shared
  * that, and two ways to change it: back to as shipped, or share another zone's.
  *
  * <p>THE OWNER'S WORDS, 2026-09-11: "add a feature to re-link/connect zones ... (say they accidentally unlink
@@ -118,8 +118,9 @@ public final class ZoneRelinkPanel {
 				c.gridx = 0;
 				rows.add(new JLabel("<html><b>" + capital(link.res.label) + "</b></html>"), c);
 				c.gridx = 1;
+				String group = link.res == ZoneResource.SCRIPT ? ", same tag as " : ", shared with ";
 				rows.add(new JLabel("now " + link.now + (link.sharingNow.isEmpty() ? ", its own"
-						: ", shared with " + list(link.sharingNow))), c);
+						: group + list(link.sharingNow))), c);
 				c.gridx = 2;
 				rows.add(new JLabel(link.shipped < 0 ? (asShipped == null ? "as shipped: unknown" : "not in the game as shipped")
 						: "as shipped " + link.shipped + (link.sharingShipped.isEmpty() ? ", its own"
@@ -142,7 +143,9 @@ public final class ZoneRelinkPanel {
 				JButton shareIt = new JButton("Share");
 				shareIt.putClientProperty(ZoneResource.class, link.res);
 				shareIt.putClientProperty(JSpinner.class, other);
-				shareIt.setToolTipText("Point this zone's " + link.res.label + " at the one the chosen zone names now.");
+				shareIt.setToolTipText(link.res == ZoneResource.SCRIPT
+					? "Copy the template tag used to build code.ips. Local events and scripts stay private."
+					: "Point this zone's " + link.res.label + " at the one the chosen zone names now.");
 				shareIt.addActionListener(e -> {
 					int from = ((Number) other.getValue()).intValue();
 					try {
@@ -184,7 +187,13 @@ public final class ZoneRelinkPanel {
 		for (Map.Entry<ZoneResource, Integer> e : to.entrySet()) {
 			q.append("  its ").append(e.getKey().label).append(" -> ").append(e.getValue()).append("\n");
 		}
-		q.append("\nAny private copy it leaves stays in the game, unused. Undo, under the zone list, takes this back.");
+		if (to.containsKey(ZoneResource.SCRIPT)) {
+			q.append("\nThe script tag helps choose native functions for added maps. Local events and scripts stay private.\n"
+				+ "For an expanded game, rebuild code.ips after changing this tag.\n");
+		}
+		if (!to.containsKey(ZoneResource.SCRIPT) || to.size() > 1)
+			q.append("\nAny private copy it leaves stays in the game, unused.");
+		q.append("\nUndo under the zone list takes this back.");
 		if (ctrmap.Ui.confirm(parent, q.toString(), "Re-link zone", JOptionPane.OK_CANCEL_OPTION,
 				JOptionPane.QUESTION_MESSAGE) != JOptionPane.OK_OPTION) {
 			return;

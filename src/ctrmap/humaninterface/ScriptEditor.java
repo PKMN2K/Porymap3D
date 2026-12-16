@@ -6,6 +6,7 @@ import ctrmap.formats.scripts.PawnDisassembler;
 import ctrmap.formats.scripts.PawnInstruction;
 import ctrmap.formats.scripts.PawnPrefixEntry;
 import ctrmap.formats.scripts.PawnSubroutine;
+import ctrmap.formats.scripts.ZoneScriptAnalyzer;
 import java.awt.Color;
 import java.awt.Dimension;
 import java.util.ArrayList;
@@ -45,6 +46,7 @@ public class ScriptEditor extends javax.swing.JPanel implements ScriptView {
 
 	/** What the last live edit did, under the editor - see {@link #withStatus} (F242). */
 	private final javax.swing.JLabel status = new javax.swing.JLabel(" ");
+	private final javax.swing.JComboBox<Integer> casePicker = new javax.swing.JComboBox<>();
 
 	/**
 	 * What the party-parameter call under the caret passes, named (F052): the selector table was
@@ -61,12 +63,50 @@ public class ScriptEditor extends javax.swing.JPanel implements ScriptView {
 	 */
 	public javax.swing.JComponent withStatus() {
 		javax.swing.JPanel box = new javax.swing.JPanel(new java.awt.BorderLayout());
+		javax.swing.JPanel navigation = new javax.swing.JPanel(new java.awt.FlowLayout(java.awt.FlowLayout.LEFT));
+		navigation.add(new javax.swing.JLabel("Local script"));
+		navigation.add(casePicker);
+		javax.swing.JButton go = new javax.swing.JButton("Show code");
+		go.addActionListener(e -> {
+			Integer id = (Integer) casePicker.getSelectedItem();
+			if (id != null) focusCase(id);
+		});
+		navigation.add(go);
+		box.add(navigation, java.awt.BorderLayout.NORTH);
 		box.add(this, java.awt.BorderLayout.CENTER);
 		javax.swing.JPanel lines = new javax.swing.JPanel(new java.awt.GridLayout(0, 1));
 		lines.add(status);
 		lines.add(partyParam);
 		box.add(lines, java.awt.BorderLayout.SOUTH);
 		return box;
+	}
+
+	/** Jump from the selected event to the local subroutine, or its dispatch target for inline code. */
+	public boolean focusCase(int scriptId) {
+		if (!loaded || script == null || editData) {
+			status.setText("Load a script and close the data editor first.");
+			return false;
+		}
+		GFLPawnScript current = script;
+		ZoneScriptAnalyzer.Dispatch dispatch = ZoneScriptAnalyzer.findDispatch(current);
+		PawnInstruction proc = ZoneScriptAnalyzer.findCaseSubEntry(current, scriptId);
+		PawnInstruction entry = proc != null ? proc : dispatch == null ? null : dispatch.cases.get(scriptId);
+		if (entry == null) {
+			status.setText("Script " + scriptId + " has no local case on this map.");
+			return false;
+		}
+		// loadScript schedules its rendering first, including the disassembly's line numbers.
+		SwingUtilities.invokeLater(() -> {
+			if (!loaded || current != script || editData || !script.instructions.contains(entry)) return;
+			try {
+				disassemblyArea.setCaretPosition(disassemblyArea.getLineStartOffset(entry.line));
+				casePicker.setSelectedItem(scriptId);
+				status.setText("Local script " + scriptId + "   /   Line " + (entry.line + 1));
+			} catch (BadLocationException changed) {
+				status.setText("The script changed. Select its case again.");
+			}
+		});
+		return true;
 	}
 
 	/** The status line's text now. */
@@ -161,6 +201,8 @@ public class ScriptEditor extends javax.swing.JPanel implements ScriptView {
 	public void unload() {
 		loaded = false;
 		script = null;
+		casePicker.removeAllItems();
+		status.setText(" ");
 		sdl.setScript(null);
 		sdf.setScript(null);
 		disassemblyArea.setText("");
@@ -169,6 +211,8 @@ public class ScriptEditor extends javax.swing.JPanel implements ScriptView {
 
 	public void loadScript(GFLPawnScript scr) {
 		loaded = false;
+		scr.decompressThis();
+		status.setText(" ");
 		disassemblyArea.setEditable(true);
 		script = scr;
 		currentIdx = -1;
@@ -703,19 +747,26 @@ public class ScriptEditor extends javax.swing.JPanel implements ScriptView {
 			}
 		}
 		final int finalIdx = idx;
+		final GFLPawnScript current = script;
 		SwingUtilities.invokeLater(new Runnable() {
 			@Override
 			public void run() {
+				if (script != current || !loaded || editData) return;
 				disassemblyArea.setText(newText.trim());
 				ptrs.setText(ptrText);
 				setLines(PawnDisassembler.disassembleScript(script));
+				List<Integer> ids = ZoneScriptAnalyzer.listScriptIds(script);
+				Object selected = casePicker.getSelectedItem();
+				casePicker.setModel(new javax.swing.DefaultComboBoxModel<>(ids.toArray(new Integer[0])));
+				if (ids.contains(selected)) casePicker.setSelectedItem(selected);
 				int caretPlus = 0;
 				if (advanceCaret == CaretMotion.FORWARD) {
 					caretPlus = 1;
 				} else if (advanceCaret == CaretMotion.BACKWARD) {
 					caretPlus = -1;
 				}
-				disassemblyArea.setCaretPosition(Math.min(putCaretAtEnd ? finalIdx : originalLocation + caretPlus, newText.length() - 1));
+				disassemblyArea.setCaretPosition(Math.max(0, Math.min(putCaretAtEnd ? finalIdx : originalLocation + caretPlus,
+						disassemblyArea.getDocument().getLength())));
 				showPartyParam(); //the lines were renumbered after the caret moved
 				int disLine = getCountOfLineEndsInString(newText, disassemblyArea.getCaretPosition());
 				int lines = 0;

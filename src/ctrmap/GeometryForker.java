@@ -785,12 +785,13 @@ public class GeometryForker {
 	public static Canvas blankCanvas(int zoneIndex, int groundMesh) throws IOException {
 		try (WorkspaceUnit unit = WorkspaceUnit.begin("Blank map canvas", Workspace.session())) {
 			ForkResult r = ensurePrivate(zoneIndex);
-			File fdDir = Workspace.getExtractionDirectory(ArchiveType.FIELD_DATA);
 			java.util.List<Integer> blanked = new java.util.ArrayList<>();
 			java.util.List<Integer> kept = new java.util.ArrayList<>();
 			for (int region : r.newRegions) {
-				ctrmap.formats.containers.GR gr = new ctrmap.formats.containers.GR(
-						new File(fdDir, String.valueOf(region)), Workspace.session());
+				// A private map reopened after packing may have no extracted regions yet.
+				File file = Workspace.getWorkspaceFile(ArchiveType.FIELD_DATA, region);
+				if (file == null) throw new IOException("Could not extract region " + region + ".");
+				ctrmap.formats.containers.GR gr = new ctrmap.formats.containers.GR(file, Workspace.session());
 				if (ctrmap.formats.h3d.RegionFactory.blankOrThrow(gr, groundMesh)) {
 					blanked.add(region);
 				} else {

@@ -45,7 +45,7 @@ import static ctrmap.formats.tilemap.PaintedHeights.neighbourTopY;
 import static ctrmap.formats.tilemap.PaintedHeights.noRamps;
 import static ctrmap.formats.tilemap.PaintedHeights.rampDir;
 import static ctrmap.formats.tilemap.PaintedHeights.rampFoot;
-import static ctrmap.formats.tilemap.PaintedHeights.sampleBaseY;
+import static ctrmap.formats.tilemap.PaintedHeights.paintBaseY;
 import static ctrmap.formats.tilemap.PaintedHeights.walkableTiles;
 import static ctrmap.formats.tilemap.PaintedMaterials.centreInRegion;
 import static ctrmap.formats.tilemap.PaintedMaterials.defaultGroundMesh;
@@ -185,7 +185,7 @@ public class PaintedRegionBuilder {
 			throw new IllegalStateException("Nothing was painted over this region: " + unusable
 					+ ", so what you did not paint cannot be kept.");
 		}
-		float[][] baseY = sampleBaseY(donorCollision);
+		float[][] baseY = paintBaseY(donorCollision, donorTilemap);
 		float[][] ground = nearestGround(baseY, walkableTiles(donorTilemap));
 		out.borrowedGround = borrowedGroundTiles(baseY, ground, touched);
 		out.model = buildModel(files, donorModel, grid, height, ramp, touched, baseY, ground, light, edges);
@@ -210,7 +210,7 @@ public class PaintedRegionBuilder {
 		if (ramp == null) {
 			ramp = noRamps();
 		}
-		float[][] baseY = touched != null ? sampleBaseY(donorCollision) : null;
+		float[][] baseY = touched != null ? paintBaseY(donorCollision, donorTilemap) : null;
 		float[][] ground = baseY != null ? nearestGround(baseY, walkableTiles(donorTilemap)) : null;
 		return buildModel(files, donorModel, grid, height, ramp, touched, baseY, ground, light, edges);
 	}
@@ -471,15 +471,7 @@ public class PaintedRegionBuilder {
 			rectsEdge = TileClip.regionRects(touched, TILE, ORIGIN, EDGE_W + 0.5f);
 			//structures well ABOVE the painted floors (bridge decks, roofs)
 			//survive the cut - painting the ground must not delete an overpass
-			float top = -Float.MAX_VALUE;
-			for (int ty = 0; ty < DIM; ty++) {
-				for (int tx = 0; tx < DIM; tx++) {
-					if (touched[ty][tx]) {
-						top = Math.max(top, yTop[ty][tx]);
-					}
-				}
-			}
-			overheadY = top + 1.5f * STEP;
+			overheadY = PaintedHeights.overheadY(touched, baseY, yTop);
 		}
 
 		byte[] current = donorModel;

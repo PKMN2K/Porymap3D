@@ -10,6 +10,12 @@ Open a successful run and choose **Porymap3D-Windows-x64** under Artifacts. Extr
 
 ![Porymap3D editing the original Brookbend practice map](docs/Porymap3D.png)
 
+## New Map and local event scripts · 0.4
+
+Use **Open game → Import game** with a decrypted ORAS image, ZIP or first split ZIP part, or open a working copy of an extracted RomFS. In a supported Omega Ruby project, select a map and choose **New Map**. Start with blank ground or copy a layout. Connect an entrance, add events, assign dialogue or branching commands and deploy the matching game patch.
+
+The editor reads and verifies your executable before building the patch. Added maps have their own local script and text bank. The first added map is 536. The next three slots are editable spares. See the [map creation guide](PORYMAP3D.md#add-a-map-to-omega-ruby) for limits, testing and updating an existing project.
+
 ## Animation Studio · 0.3
 
 Open an extracted ORAS trainer bank, pose individual joints, create keyframes, import actions from Blender and preview them on an interactive skeleton. Save editable samples as `.p3a` or compile native GF1 skeletal motion to a new LayeredFS mod. The editor verifies each repacked archive and leaves the source alone. Blender is optional for keyframing and required to import `.blend` projects.
@@ -26,7 +32,7 @@ Choose **Design map** in the header, then **New** for a blank 40 × 40 region or
 
 The first launch opens an original practice map without a game. Three practice layouts let you try the searchable sidebar, tile brush, rectangle tool, sampling, grid, zoom, save and undo. These layouts are separate from game data.
 
-**Open game** starts the setup wizard for your own extracted RomFS. Always work on a copy. Packing and applying terrain can change archives in that folder. **Movement tiles** change how a cell behaves. **Terrain** changes the 3D map and requires **Apply to zone**. Use **Copy practice map** to start a full design from practice movement tiles. Review the translation before compiling.
+**Open game** starts the setup wizard for your own game image or extracted RomFS. Always work on a copy. Packing and applying terrain can change archives in that folder. **Movement tiles** change how a cell behaves. **Terrain** changes the 3D map and requires **Apply to zone**. Use **Copy practice map** to start a full design from practice movement tiles. Review the translation before compiling.
 
 The focus is ORAS. This build inherits limited X/Y viewing and geometry support. Generation 7 is unsupported. CI uses synthetic data. An optional retail integration test compiles, packs and reopens a disposable copy of your extracted game. Test gameplay for each map and game version separately.
 

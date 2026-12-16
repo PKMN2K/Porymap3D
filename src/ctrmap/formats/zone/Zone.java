@@ -199,6 +199,9 @@ public class Zone {
 					+ " would put the old one back over that work, so NOTHING was written. Discard these edits"
 					+ " to reopen the zone as it is on disk, then make them again (F234).");
 		}
+		if (game == GameType.ORAS && (headerOut || entitiesOut || scriptOut)) {
+			ZoneBudget.check(file, headerOut ? headerData : null, entitiesOut ? entityData : null, scriptOut ? script : null);
+		}
 		if (headerData != null) {
 			if (headerOut) {
 				file.storeFile(0, headerData);

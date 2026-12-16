@@ -14,6 +14,7 @@ import ctrmap.formats.tilemap.TerrainLighting;
 import ctrmap.formats.tilemap.TilePalette;
 import ctrmap.formats.tilemap.Tilemap;
 import ctrmap.formats.zone.WorldGrid;
+import ctrmap.formats.zone.ZoneEntities;
 import ctrmap.gamedef.ArchiveType;
 import ctrmap.gamedef.GameProfile;
 import java.io.File;
@@ -461,7 +462,7 @@ public final class MapPainter {
 		return buildLayout(donor, grid, height, placed, texNeeds, new StringBuilder());
 	}
 
-	private static void checkLayout(TilePalette[][] grid, int[][] height, List<Placed> placed) {
+	static void checkLayout(TilePalette[][] grid, int[][] height, List<Placed> placed) {
 		if (grid == null || height == null || grid.length != DIM || height.length != DIM || placed == null) {
 			throw new IllegalArgumentException("A layout needs a 40 × 40 terrain and height grid and a list of placements.");
 		}
@@ -502,6 +503,11 @@ public final class MapPainter {
 			note.append(stampPlaced(built, placed, height, null, texNeeds));
 		}
 		built.tallGrass = LayoutGrass.build(Workspace.session(), built.tilemap, height, texNeeds);
+		checkCompiledRegion(built);
+		return built;
+	}
+
+	static void checkCompiledRegion(RegionFactory.BlankContent built) {
 		BchMapModel model = new BchMapModel(built.model);
 		if (!model.validate().isEmpty()) {
 			throw new IllegalStateException("Compiled map model failed validation. " + model.validate().get(0));
@@ -523,7 +529,6 @@ public final class MapPainter {
 				|| built.tilemap.length != Tilemap.REGION_BYTES || built.tilemap[0] != DIM || built.tilemap[2] != DIM) {
 			throw new IllegalStateException("The compiled region is missing its 3D surface, collision or movement grid.");
 		}
-		return built;
 	}
 
 	/** Replace one complete region, even when the owning zone spans several cells. */
@@ -533,7 +538,7 @@ public final class MapPainter {
 				false, placed, null, host, expectedRegion);
 	}
 
-	private static void checkLayoutTarget(LoadedZone loaded, int zone, int expectedRegion) throws java.io.IOException {
+	private static void checkLayoutTarget(LoadedZone loaded, int zone, int expectedRegion, boolean explicitCell) throws java.io.IOException {
 		if (!Workspace.isValid() || !Workspace.profile().supports(GameProfile.Feature.TILE_PAINTER)
 				|| Workspace.variant() != GameProfile.Variant.RETAIL) {
 			throw new IllegalStateException("Open a retail Omega Ruby or Alpha Sapphire workspace first.");
@@ -552,7 +557,7 @@ public final class MapPainter {
 			throw new IllegalStateException("The zone's map changed. Reopen the zone before compiling.");
 		}
 		int[] cell = firstRegionCell(loaded);
-		if (cell == null || cell[0] != expectedRegion) {
+		if (!explicitCell && (cell == null || cell[0] != expectedRegion)) {
 			throw new IllegalStateException("The selected region is no longer the zone's active cell. Choose it again.");
 		}
 		byte[] bytes = Files.readAllBytes(Workspace.getWorkspaceFile(ArchiveType.MAP_MATRIX, matrix).toPath());
@@ -627,16 +632,78 @@ public final class MapPainter {
 	public static String applyToZone(LoadedZone loaded, int zoneIndex, TilePalette[][] grid, int[][] height, int[][] ramp,
 			ctrmap.formats.tilemap.TerrainLighting lighting, boolean edges, java.util.List<Placed> placed,
 			boolean[][] touched, Host host, Integer expectedRegion) throws Exception {
+		return apply(loaded, zoneIndex, grid, height, ramp, lighting, edges, placed, touched, host, expectedRegion, null, null);
+	}
+
+	static String compileElevation(LoadedZone loaded, ElevationEdit edit, MapLayout design, boolean[][] changed,
+			Host host) throws Exception {
+		return apply(loaded, edit.zone, design.ground, design.level, PaintedHeights.noRamps(), TerrainLighting.daytime(),
+				false, design.objects, changed, host, edit.region, edit, design);
+	}
+
+	/** Exterior doors trigger from the tile immediately south. Walkable interior exits use
+	 * different warp settings. Return an event update only when an approach changes height. */
+	private static byte[] preserveDoors(LoadedZone loaded, int cx, int cy, GR gr,
+			RegionFactory.BlankContent built, boolean[][] touched) throws Exception {
+		byte[] raw = loaded.open().file.getFile(1);
+		ZoneEntities entities = new ZoneEntities(raw);
+		byte[] original = gr.getFile(0);
+		float[][] heights = null;
+		boolean revised = false;
+		for (int i = 0; i < entities.warps.size(); i++) {
+			ZoneEntities.Warp warp = entities.warps.get(i);
+			if (warp.faceDirection != 1 || warp.transitionType != 3 || warp.x < 0 || warp.y < 0) continue;
+			int gx = warp.x / WorldGrid.TILE, gy = warp.y / WorldGrid.TILE;
+			int x = gx - cx * DIM, y = gy - cy * DIM;
+			if (x < 0 || x >= DIM || y < -1 || y >= DIM) continue;
+			byte[] source = original;
+			if (y < 0) {
+				// A door on the north cell's last row can exit onto this cell's first row.
+				File matrix = Workspace.getWorkspaceFile(ArchiveType.MAP_MATRIX, loaded.open().header.mapmatrixID);
+				int north = MapMatrix.Grid.of(Files.readAllBytes(matrix.toPath())).id(cx, cy - 1);
+				if (north == 0xffff) continue;
+				source = new GR(Workspace.getWorkspaceFile(ArchiveType.FIELD_DATA, north), Workspace.session()).getFile(0);
+			}
+			int door = 4 + 4 * ((y < 0 ? DIM - 1 : y) * DIM + x);
+			if (source == null || door + 4 > source.length || (source[door] & 1) == 0) continue;
+			if (y >= 0) System.arraycopy(source, door, built.tilemap, door, 4);
+			if (y + 1 >= DIM || (touched != null && !touched[y + 1][x])) continue;
+			int south = 4 + 4 * ((y + 1) * DIM + x);
+			if (heights == null) heights = PaintedHeights.sampleBaseY(built.collision);
+			float ground = heights[y + 1][x];
+			if ((built.tilemap[south] & 1) != 0 || built.tilemap[south + 2] == 0x1a
+					|| !Float.isFinite(ground) || ground < Short.MIN_VALUE || ground > Short.MAX_VALUE) {
+				throw new IllegalStateException("Leave walkable ground at map tile (" + gx + ", " + (gy + 1)
+						+ "), immediately south of door warp #" + i + ".");
+			}
+			if (warp.z != Math.round(ground)) {
+				if (!revised && !java.util.Arrays.equals(raw, entities.assembleData()))
+					throw new IllegalStateException("Door heights cannot be updated without changing other events.");
+				warp.z = Math.round(ground);
+				revised = true;
+			}
+		}
+		if (!revised) return null;
+		byte[] events = entities.assembleData();
+		if (events == null) throw new IllegalStateException("Could not update door heights.");
+		ctrmap.formats.zone.ZoneBudget.check(loaded.open().file, null, events, null);
+		return events;
+	}
+
+	private static String apply(LoadedZone loaded, int zoneIndex, TilePalette[][] grid, int[][] height, int[][] ramp,
+			TerrainLighting lighting, boolean edges, List<Placed> placed, boolean[][] touched, Host host,
+			Integer expectedRegion, ElevationEdit edit, MapLayout design) throws Exception {
 		if (loaded == null || host == null) {
 			throw new IllegalArgumentException("applyToZone must be handed the LoadedZone and a Host to ask");
 		}
 		final boolean composite = touched != null;
-		final boolean layout = expectedRegion != null;
-		if (layout) {
-			if (composite) {
+		final boolean targeted = expectedRegion != null;
+		final boolean layout = targeted && edit == null;
+		if (targeted) {
+			if (composite && layout) {
 				throw new IllegalArgumentException("A complete layout cannot also be a partial terrain edit.");
 			}
-			checkLayoutTarget(loaded, zoneIndex, expectedRegion);
+			checkLayoutTarget(loaded, zoneIndex, expectedRegion, edit != null);
 			checkLayout(grid, height, placed);
 		}
 		//Build from the zone's CURRENT geometry; the private copy is made at
@@ -645,11 +712,11 @@ public final class MapPainter {
 		//found the zone's own cell and a composite Apply on a shared map skipped
 		//every region and reported "Painted map applied" with nothing painted.
 		GeometryForker.ForkResult src = GeometryForker.currentGeometry(zoneIndex);
-		if (layout && src.oldMatrix != loaded.open().header.mapmatrixID) {
+		if (targeted && src.oldMatrix != loaded.open().header.mapmatrixID) {
 			throw new IllegalStateException("The selected zone now points to another map. Reopen the zone.");
 		}
 		int[] ownCell = firstRegionCell(loaded);
-		int ownRegion = ownCell != null ? ownCell[0] : -1;
+		int ownRegion = targeted ? expectedRegion : ownCell != null ? ownCell[0] : -1;
 		java.util.Map<Integer, java.util.Set<String>> texNeeds = new java.util.LinkedHashMap<>();
 		//the shared height frame for buildings/door props/warps: the painted
 		//floors' actual Y (retail-surface-relative in composite mode)
@@ -687,9 +754,10 @@ public final class MapPainter {
 		//neighbour's, which is the difference between a patch level with its
 		//surroundings and one sunk into a pit, so the result says how many
 		int borrowedGround = 0;
+		byte[] doorHeights = null;
 		java.util.List<StagedRegion> staged = new java.util.ArrayList<>();
 		for (int region : src.newRegions) {
-			if (layout && region != expectedRegion) {
+			if (targeted && region != expectedRegion) {
 				continue;
 			}
 			File f = Workspace.getWorkspaceFile(ArchiveType.FIELD_DATA, region);
@@ -711,7 +779,9 @@ public final class MapPainter {
 			//map has no sand, a cave no grass) instead of silently painting
 			//with whatever mesh happened to be biggest
 			RegionFactory.BlankContent bc;
-			if (layout) {
+			if (edit != null) {
+				bc = edit.build(design, touched, texNeeds);
+			} else if (layout) {
 				StringBuilder note = new StringBuilder();
 				bc = buildLayout(donor, grid, height, placed, texNeeds, note);
 				stampNote = note.toString();
@@ -723,6 +793,10 @@ public final class MapPainter {
 				if (!placed.isEmpty()) {
 					stampNote = stampPlaced(bc, placed, height, floorY, texNeeds);
 				}
+			}
+			if (region == ownRegion && loaded.isOpen() && loaded.open().file != null && ownCell != null) {
+				doorHeights = preserveDoors(loaded, edit == null ? ownCell[1] : edit.x,
+						edit == null ? ownCell[2] : edit.y, gr, bc, touched);
 			}
 			borrowedGround += bc.borrowedGround;
 			StagedRegion s = new StagedRegion();
@@ -796,8 +870,9 @@ public final class MapPainter {
 			//zone's map is forked here when it is still shared (re-applying to an
 			//already-private zone reuses its own regions instead of orphaning
 			//another archive append), and the staged bytes land in its own regions.
+			if (edit != null) edit.check();
 			r = GeometryForker.ensurePrivate(zoneIndex);
-			if (layout && (r.oldMatrix != src.oldMatrix || !java.util.Arrays.equals(r.srcRegions, src.srcRegions))) {
+			if (targeted && (r.oldMatrix != src.oldMatrix || !java.util.Arrays.equals(r.srcRegions, src.srcRegions))) {
 				throw new IllegalStateException("Map regions changed during compilation. Reopen the zone.");
 			}
 			for (StagedRegion s : staged) {
@@ -837,6 +912,7 @@ public final class MapPainter {
 						+ ctrmap.util.Bytes.reason(notWritten), notWritten);
 				}
 			}
+			if (doorHeights != null) zoneContainer(loaded, zoneIndex).storeFile(1, doorHeights);
 			area.commit();
 			unit.commit();
 		}
@@ -872,6 +948,7 @@ public final class MapPainter {
 		final String extras = (borrowedGround > 0 ? "\n\n" + borrowedGround
 				+ " painted tile(s) had no ground under them and took a neighbour's"
 				+ "\n(they sit level with what stands beside them, not at a height this map gave them)." : "")
+				+ (doorHeights == null ? "" : "\nDoor warp heights now match the ground on their south side.")
 				+ (stampNote.isEmpty() ? "" : "\n\n" + stampNote)
 				+ (signsWired > 0 ? "\n\n" + signsWired + " readable sign(s) wired (text saved; edit later via the NPC tool's dialogue section)." : "")
 				+ (texNote.length() > 0 ? "\n" + texNote.toString().trim() : "")
@@ -885,7 +962,8 @@ public final class MapPainter {
 				+ (enterable > wired ? "\n\n" + (enterable - wired) + (layout
 						? " door(s) received no new warp. Existing warps are retained. Check their positions with the Warp tool."
 						: " door(s) left unwired - add warps with the Warp tool when ready.") : "");
-		final String report = (layout
+		final String report = (edit != null ? "Updated the ground in zone " + zoneIndex + ", region " + destRegion(r, expectedRegion)
+				+ ". Check transitions, props and events in game." : layout
 				? "Compiled the 40 × 40 layout into zone " + zoneIndex + ", region " + destRegion(r, expectedRegion)
 						+ ".\nRebuilt 3D terrain, movement, collision and props. Check entrances and events in game."
 				: "Painted map applied to zone " + zoneIndex + " (region(s) "

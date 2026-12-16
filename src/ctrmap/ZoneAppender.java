@@ -24,20 +24,10 @@ import java.nio.file.Files;
  * the zonedata workspace directory under their NUMERIC target names and go
  * through the normal GARC.packDirectory flow.
  *
- * Compression is content-sniffed (first byte 0x11), not stored in the GARC,
- * and packDirectory keeps the ORIGINAL entry's flag for indices below the
- * original entry count. The shifted slots are below it, so the new ZO is
- * stored PRE-LZ11-COMPRESSED (the old entry at its index - the master - was
- * uncompressed and packDirectory writes the file verbatim; on reopen the 0x11
- * byte sniffs compressed, matching zones 0..N-1) while the master file stays
- * raw for the same reason. Only the appended EN slot (index >= original
- * count) consults the compressionOverrides map, so the append registers a
- * pending {newEnIndex: false} override that Workspace.packWorkspace() hands
- * to packDirectory.
- *
- * Whether the GAME accepts a grown ZoneData (hardcoded zone counts or entry
- * indices in code.bin are unknown) has never been proven by any fan hack -
- * callers MUST surface the experimental warning before invoking this.
+ * The pending compression overrides mark each new ZO for LZ11 encoding, including the
+ * entries replacing the former master and encounter tables. Both shifted tables stay raw.
+ * The new archive requires a matching zone-count and Pawn registration patch.
+ * The supported executable is checked by ZoneLimitPatch before any patch is generated.
  */
 public class ZoneAppender {
 
@@ -73,13 +63,8 @@ public class ZoneAppender {
 	 * The resources {@link #appendZones} gives every zone it creates a PRIVATE copy
 	 * of. Everything else in {@link ZoneResource} is still shared with the donor.
 	 *
-	 * <p>THIS SET IS THE POINT. A zone header points at four things and this used to
-	 * fork one of them, with nothing anywhere recording that the other three were
-	 * left behind - so the map was fixed, twice, while story text and script stayed
-	 * shared and silent. Measured on the owner's game: zones 536-539, one append,
-	 * all four still on the donor's story text and script. Naming the set here makes
-	 * the gap a value the append can REFUSE on, and makes closing it later one edit
-	 * rather than four.
+	 * <p>Each new container already has private event data and local scripts. The template
+	 * script tag is retained in its header to select a matching set of native functions.
 	 */
 	private static final java.util.EnumSet<ZoneResource> MADE_PRIVATE
 			= java.util.EnumSet.of(ZoneResource.MAP, ZoneResource.AREA, ZoneResource.TEXT);
@@ -112,9 +97,9 @@ public class ZoneAppender {
 		if (sb.length() == 0) {
 			return "";
 		}
-		return "Each new zone gets its own map, but will SHARE its " + sb + " with zone "
-			+ srcIndex + ".\nEditing any of those in a new zone changes zone " + srcIndex
-			+ " as well, and every other\nzone already sharing them.";
+		return "Each new map has private geometry, area data, dialogue and local event scripts.\n"
+			+ "The header keeps the " + sb + " of zone " + srcIndex
+			+ " so the game can load the same script functions.";
 	}
 
 	/**
@@ -143,24 +128,35 @@ public class ZoneAppender {
 	 * append is allowed per pack cycle.
 	 *
 	 * <p>Generate the paired code patch with
-	 * {@code ZoneLimitPatch.buildIPS(newRealZones, code)} against the user's own code.bin and deploy
+	 * {@code ZoneLimitPatch.buildIPS(result.patchZones, code, grownMaster)} against the user's own code.bin and deploy
 	 * the resulting code.ips (Azahar: load/mods/&lt;titleid&gt;/exefs/; Luma: luma/titles/&lt;titleid&gt;/).
 	 *
 	 * @param acceptShared true when the user has SEEN {@link #sharedWarning} and
 	 *        chosen to go on. False refuses, with that sentence.
 	 */
 	public static AppendResult appendZones(int newRealZones, int srcIndex, boolean acceptShared) throws IOException {
+		return appendZones(Workspace.session(), newRealZones, srcIndex, acceptShared, GeometryForker::forkAppendedZones);
+	}
+
+	/** The wizard can build a fresh canvas instead of duplicating the donor's complete matrix. */
+	interface MapFactory {
+		void build(byte[][] zones, MasterTable master, int firstZone, int realZones) throws IOException;
+	}
+
+	static AppendResult appendZones(WorkspaceSession ws, int newRealZones, int srcIndex,
+			boolean acceptShared, MapFactory factory) throws IOException {
+		if (ws != Workspace.session()) throw new IOException("The open project changed. Reopen New map in the current project.");
 		//ONE UNIT FOR THE WHOLE APPEND (F040, F227): the map fork staged megabytes of regions and
 		//matrices before the area fork checked its id budget, so running out of area ids left
 		//them all behind with nothing pointing at them - and any later refusal did the same
-		try (WorkspaceUnit unit = WorkspaceUnit.begin("Add zones", Workspace.session())) {
-			AppendResult r = appendZonesWrites(newRealZones, srcIndex, acceptShared);
+		try (WorkspaceUnit unit = WorkspaceUnit.begin("Add zones", ws)) {
+			AppendResult r = appendZonesWrites(newRealZones, srcIndex, acceptShared, factory);
 			unit.commit();
 			return r;
 		}
 	}
 
-	private static AppendResult appendZonesWrites(int newRealZones, int srcIndex, boolean acceptShared) throws IOException {
+	private static AppendResult appendZonesWrites(int newRealZones, int srcIndex, boolean acceptShared, MapFactory factory) throws IOException {
 		java.util.List<ZoneResource> stillShared = sharedAfterAppend();
 		//asked BEFORE anything is written, like the area budget: a game folder with no
 		//STORYTEXT archive is a real situation, and finding out at the fork would leave
@@ -253,7 +249,7 @@ public class ZoneAppender {
 		// is what PaddingZoneRepair.repairOnOpen exists to undo.
 		//the grown table as the forkers repoint it: the same bytes, asked and set through the one class
 		MasterTable grown = MasterTable.detached(p.master, p.newCount);
-		GeometryForker.forkAppendedZones(p.newZos, grown, oldCount, newRealZones);
+		factory.build(p.newZos, grown, oldCount, newRealZones);
 
 		// ...and its OWN AREA, which is the atmosphere, the water animations, the prop
 		// registry and the NPC models. Sharing one meant a fog edit in a new zone
@@ -272,12 +268,8 @@ public class ZoneAppender {
 		}
 		AreaForker.forkAppendedAreas(p.newZos, grown, created);
 
-		// ...and its own STORY TEXT, so writing dialogue for a new zone stops rewriting
-		// the donor's. Copied rather than emptied: the zone's SCRIPT cannot be forked
-		// (CTRMap does not manage that archive), so every created zone runs the donor's
-		// events, and those ask for line numbers. An empty text file under a script that
-		// wants line 12 misbehaves in game; a copy keeps the pair consistent, and
-		// independence is what this is for, not emptiness.
+		// Clone the dialogue too. The private local scripts in the copied ZO can reference
+		// particular line numbers. The header's separate script reference is unchanged.
 		TextForker.forkAppendedTexts(Workspace.session(), p.newZos, grown, created);
 
 		WorkspaceSession session = Workspace.session();

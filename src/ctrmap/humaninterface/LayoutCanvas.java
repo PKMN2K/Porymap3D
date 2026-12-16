@@ -38,6 +38,52 @@ final class LayoutCanvas extends JComponent {
     private final Runnable changed, sampled;
     private final Consumer<String> status;
     MapLayout layout;
+    MapLayout original;
+    ctrmap.ElevationEdit patch;
+
+    private static final Color[] HEIGHTS = {
+        new Color(0xdcefeb), new Color(0xa9dfca), new Color(0x80d2c3), new Color(0x80bfd1),
+        new Color(0x89b0df), new Color(0xa3a3de), new Color(0xc4a3dc)
+    };
+    static Color levelColor(int i) { return HEIGHTS[i]; }
+
+    boolean changedAt(int x,int y) {
+        return original!=null && (original.ground[y][x]!=layout.ground[y][x]
+            || original.level[y][x]!=layout.level[y][x]);
+    }
+
+    int changedTiles() {
+        int n=0;
+        for(int y=0;y<SIZE;y++)for(int x=0;x<SIZE;x++)if(changedAt(x,y))n++;
+        return n;
+    }
+
+    private boolean editable(int x,int y) {
+        if(original==null)return true;
+        TilePalette was=original.ground[y][x],now=layout.ground[y][x];
+        if(was==TilePalette.TALL_GRASS)return false;
+        if(layer==Layer.HEIGHT)return now.floor && (now!=was || !Float.isNaN(patch.groundY(x,y)));
+        return terrain!=TilePalette.TALL_GRASS && terrain!=TilePalette.VOID;
+    }
+
+    private void fillPatch(Point p) {
+        ArrayDeque<Integer> queue=new ArrayDeque<>();
+        boolean[][] seen=new boolean[SIZE][SIZE];
+        queue.add(p.y*SIZE+p.x);
+        while(!queue.isEmpty()) {
+            int k=queue.removeFirst(),x=k%SIZE,y=k/SIZE;
+            if(seen[y][x])continue;
+            seen[y][x]=true;
+            if(!editable(x,y))continue;
+            if(layer==Layer.TERRAIN ? before.ground[y][x]!=before.ground[p.y][p.x]
+                                   : before.level[y][x]!=before.level[p.y][p.x])continue;
+            set(x,y);
+            if(x>0)queue.add(k-1);
+            if(y>0)queue.add(k-SIZE);
+            if(x<SIZE-1)queue.add(k+1);
+            if(y<SIZE-1)queue.add(k+SIZE);
+        }
+    }
 
     LayoutCanvas(MapLayout initial, Runnable changed, Runnable sampled, Consumer<String> status) {
         this.layout = initial;
@@ -53,7 +99,8 @@ final class LayoutCanvas extends JComponent {
                 Point p = point(e);
                 if (p==null || before!=null) return;
                 if (SwingUtilities.isRightMouseButton(e)) {
-                    terrain = layout.ground[p.y][p.x];
+                    if(original==null || (layout.ground[p.y][p.x]!=TilePalette.TALL_GRASS &&
+                        layout.ground[p.y][p.x]!=TilePalette.VOID))terrain=layout.ground[p.y][p.x];
                     elevation = layout.level[p.y][p.x];
                     if (layer==Layer.OBJECT) {
                         Placed found = layout.at(p.x,p.y);
@@ -71,7 +118,8 @@ final class LayoutCanvas extends JComponent {
                     stamp(p);
                     finish();
                 } else if (tool==Tool.FILL) {
-                    layout.fill(p.x,p.y,layer==Layer.TERRAIN ? terrain : null,elevation);
+                    if(original==null)layout.fill(p.x,p.y,layer==Layer.TERRAIN ? terrain : null,elevation);
+                    else fillPatch(p);
                     finish();
                 } else {
                     if (tool==Tool.BRUSH) set(p.x,p.y);
@@ -94,6 +142,7 @@ final class LayoutCanvas extends JComponent {
                         for (int x=Math.min(anchor.x,p.x);x<=Math.max(anchor.x,p.x);x++) set(x,y);
                 } else stroke(previous,p);
                 finish();
+                if(patch!=null)hover(p);
             }
         };
         addMouseListener(input);
@@ -137,6 +186,13 @@ final class LayoutCanvas extends JComponent {
             Placed item = layout.at(p.x,p.y);
             String text="X " + p.x + "    Y " + p.y + "       " + layout.ground[p.y][p.x].label
                 + "    ·    Level " + layout.level[p.y][p.x];
+            if(patch!=null) {
+                float h=patch.groundY(p.x,p.y);
+                text+="    ·    Map "+(patch.x*SIZE+p.x)+", "+(patch.y*SIZE+p.y);
+                text+=Float.isNaN(h)?"    ·    No original floor":String.format(java.util.Locale.ROOT,
+                    "    ·    Original height %.1f",h);
+                if(!editable(p.x,p.y))text+="    ·    Protected";
+            }
             if (item!=null) text+="    ·    " + item.e.name;
             for (LayoutTarget.Anchor a : anchors)
                 if (a.x==p.x && a.y==p.y) text+="    ·    " + (a.warp ? "Warp #" : "NPC #") + a.id;
@@ -162,7 +218,12 @@ final class LayoutCanvas extends JComponent {
     }
 
     private void set(int x, int y) {
-        if (layer==Layer.TERRAIN) layout.ground[y][x]=terrain;
+        if (!editable(x,y))return;
+        if (layer==Layer.TERRAIN) {
+            layout.ground[y][x]=terrain;
+            if(original!=null && (!terrain.floor || (terrain==original.ground[y][x] && Float.isNaN(patch.groundY(x,y)))))
+                layout.level[y][x]=original.level[y][x];
+        }
         else if (layer==Layer.HEIGHT) {
             Placed p=layout.at(x,y);
             if (p==null) layout.level[y][x]=elevation;
@@ -223,9 +284,23 @@ final class LayoutCanvas extends JComponent {
         for (int y=0;y<SIZE;y++) for (int x=0;x<SIZE;x++) {
             int px=x*d,py=y*d;
             if (!clip.intersects(px,py,d,d)) continue;
-            drawTile(g,layout.ground[y][x],px,py,d,x,y);
             int level=layout.level[y][x];
-            if (level>0) {
+            boolean heights=patch!=null && layer==Layer.HEIGHT;
+            if (heights) {
+                boolean active=editable(x,y);
+                g.setColor(active ? levelColor(level) : new Color(0x7b8998));
+                g.fillRect(px,py,d,d);
+                if (!active) {
+                    g.setColor(new Color(0x8795a5));
+                    g.drawLine(px,py+d-1,px+d-1,py);
+                } else if (level>0 && d>=12) {
+                    g.setColor(EditorDesk.INK);
+                    g.setFont(getFont().deriveFont(java.awt.Font.BOLD,(float)Math.min(14,d-4)));
+                    String value=String.valueOf(level);
+                    g.drawString(value,px+(d-g.getFontMetrics().stringWidth(value))/2,py+(d+g.getFontMetrics().getAscent())/2-1);
+                }
+            } else drawTile(g,layout.ground[y][x],px,py,d,x,y);
+            if (!heights && level>0) {
                 g.setColor(new Color(255,252,196,level*16));
                 g.fillRect(px,py,d,d);
                 g.setColor(new Color(0x704c3a));
@@ -239,6 +314,10 @@ final class LayoutCanvas extends JComponent {
                     g.drawString(String.valueOf(level),px+d/4,py+d*4/5);
                 }
             }
+            if(changedAt(x,y)) {
+                g.setColor(new Color(0xf08032));
+                g.drawRect(px,py,d-1,d-1);
+            }
         }
         for (Placed p:layout.objects) drawObject(g,p,d);
         if (showGrid) {
@@ -251,7 +330,7 @@ final class LayoutCanvas extends JComponent {
         for (LayoutTarget.Anchor a : anchors) drawAnchor(g,a,d);
         if (cursor!=null) {
             int x=cursor.x, y=cursor.y, w=1, h=1;
-            boolean valid=true;
+            boolean valid=editable(x,y);
             if (layer==Layer.OBJECT && object!=null && !erase) {
                 w=object.tilesW(); h=object.tilesH();
                 valid=layout.placementProblem(new Placed(object,x,y,false))==null;

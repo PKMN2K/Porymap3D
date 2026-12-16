@@ -41,19 +41,37 @@ public final class LayoutDesigner extends JDialog {
     private final TileMapPanel source;
     private LayoutTarget target;
     private MapLayout baseline;
+    private final boolean patch;
     private String title = "River terrace";
     private Path path;
 
     public LayoutDesigner(JFrame owner, TileMapPanel source) {
-        super(owner,"Map designer",true);
+        this(owner,source,null);
+    }
+
+    LayoutDesigner(JFrame owner,TileMapPanel source,LayoutTarget live) {
+        super(owner,live==null?"Map designer":"Edit elevation",true);
         this.source=source;
+        target=live;
+        patch=live!=null;
         setName("layoutDesigner");
         setDefaultCloseOperation(DO_NOTHING_ON_CLOSE);
         addWindowListener(new WindowAdapter(){
             @Override public void windowClosing(WindowEvent e) { closeEditor(); }
         });
-        baseline=MapLayout.example();
+        baseline=patch ? live.elevation.layout() : MapLayout.example();
+        if(patch){
+            title="Map "+live.zone+"    /    Region "+live.region;
+            build.setText("Apply changes…");
+            tiles.setListData(java.util.Arrays.stream(TilePalette.brushes())
+                .filter(t->t!=TilePalette.TALL_GRASS).toArray(TilePalette[]::new));
+        }
         canvas=new LayoutCanvas(baseline.copy(),this::refresh,this::sample,status::setText);
+        if(patch){
+            canvas.original=baseline;
+            canvas.patch=live.elevation;
+            canvas.showGrid=true;
+        }
         add(header(),BorderLayout.NORTH);
         add(palette(),BorderLayout.WEST);
         add(editor(),BorderLayout.CENTER);
@@ -69,8 +87,14 @@ public final class LayoutDesigner extends JDialog {
         add(footer,BorderLayout.SOUTH);
         key("control Z",()->undo(true));
         key("control Y",()->undo(false));
-        key("control S",()->save(false));
-        key("control O",this::open);
+        if(patch) {
+            key("control S",()->{if(build.isEnabled())compile();});
+            palette.setSelectedIndex(1);
+            key("ESCAPE",this::closeEditor);
+        } else {
+            key("control S",()->save(false));
+            key("control O",this::open);
+        }
         key("F3",()->{if(target!=null)showModel();else enlarge();});
         Rectangle screen=GraphicsEnvironment.getLocalGraphicsEnvironment().getMaximumWindowBounds();
         setSize(Math.min(1350,screen.width-24),Math.min(840,screen.height-42));
@@ -84,12 +108,16 @@ public final class LayoutDesigner extends JDialog {
         markers.setVisible(live!=null);
         updateMarkers();
         copy.setVisible(practice);
-        build.setEnabled(live!=null);
+        build.setEnabled(live!=null && (!patch || dirty()));
         nativeView.setEnabled(live!=null);
         destination.setText(live!=null ? live.label : "No destination selected");
         guidance.setText(live==null ? "<html><body style='width:192px'>" + ctrmap.Ui.html(problem)
             + " Reopen Design map to return here.</body></html>"
             : "<html><body style='width:192px'>Compiling replaces this region and packs the workspace. Use a working copy of your game.</body></html>");
+        if(patch) {
+            guidance.setText("<html><body style='width:192px'>Door warps follow the floor just south of them. Review other events and props after applying.</body></html>");
+            status.setText("Choose a level and paint. Right-click samples the floor. The preview uses the selected region.");
+        }
         setVisible(true);
     }
 
@@ -119,10 +147,16 @@ public final class LayoutDesigner extends JDialog {
         JPanel panel=new JPanel(new BorderLayout(20,0));
         panel.setBackground(INK);
         panel.setBorder(new EmptyBorder(10,16,10,12));
-        panel.add(label("Map designer",18,true,new Color(0x7ce1c1)),BorderLayout.WEST);
+        panel.add(label(patch?"Elevation":"Map designer",18,true,new Color(0x7ce1c1)),BorderLayout.WEST);
         panel.add(name);
         JPanel files=new JPanel(new FlowLayout(FlowLayout.RIGHT,6,0));
         files.setOpaque(false);
+        if(patch){
+            files.add(button("Reset changes",()->{if(leave())canvas.replace(baseline.copy());}));
+            files.add(button("Close",this::closeEditor));
+            panel.add(files,BorderLayout.EAST);
+            return panel;
+        }
         files.add(button("New",()->replace(new MapLayout(),"Untitled",null)));
         files.add(button("Example",()->replace(MapLayout.example(),"River terrace",null)));
         files.add(copy);
@@ -171,7 +205,20 @@ public final class LayoutDesigner extends JDialog {
         ButtonGroup group=new ButtonGroup();
         for (int i=0;i<levels.length;i++) {
             final int level=i;
-            levels[i]=new JToggleButton("Level " + i + "      " + (18*i) + " units");
+            levels[i]=new JToggleButton(patch?"Level "+i:"Level " + i + "      " + (18*i) + " units");
+            if(patch) {
+                levels[i].setIconTextGap(9);
+                levels[i].setIcon(new Icon(){
+                    @Override public int getIconHeight() { return 14; }
+                    @Override public int getIconWidth() { return 22; }
+                    @Override public void paintIcon(Component c,Graphics g,int x,int y) {
+                        g.setColor(LayoutCanvas.levelColor(level));
+                        g.fillRoundRect(x,y,22,14,6,6);
+                        g.setColor(new Color(18,42,69,60));
+                        g.drawRoundRect(x,y,21,13,6,6);
+                    }
+                });
+            }
             levels[i].setSelected(i==canvas.elevation);
             levels[i].addActionListener(e->canvas.elevation=level);
             buttons.add(levels[i]);
@@ -179,6 +226,7 @@ public final class LayoutDesigner extends JDialog {
         }
         elevations.add(buttons,BorderLayout.NORTH);
         JLabel tip=label("<html><body style='width:143px'>Paint a level to create a plateau. The compiler adds cliff faces along the edges.<br><br>Paint stairs on the higher tile beside a lower tile. A building moves with its entire footprint.</body></html>",13,false,MUTED);
+        if(patch) tip.setText("<html><body style='width:143px'>Each step moves the floor by 18 units. Hover to see the original height.<br><br>Grey tiles are protected. Orange borders show edits.<br><br>Use Terrain to add stairs between levels.</body></html>");
         tip.setVerticalAlignment(SwingConstants.TOP);
         elevations.add(tip);
         palette.addTab("Height",elevations);
@@ -205,7 +253,7 @@ public final class LayoutDesigner extends JDialog {
         assets.add(search,BorderLayout.NORTH);
         assets.add(new JScrollPane(objects));
         assets.add(erase,BorderLayout.SOUTH);
-        palette.addTab("Objects",assets);
+        if(!patch)palette.addTab("Objects",assets);
         palette.addChangeListener(e->{
             canvas.layer=Layer.values()[palette.getSelectedIndex()];
             for (JToggleButton tool:tools) tool.setEnabled(canvas.layer!=Layer.OBJECT);
@@ -241,6 +289,7 @@ public final class LayoutDesigner extends JDialog {
         }
         bar.add(undo); bar.add(redo);
         JCheckBox grid=new JCheckBox("Grid");
+        grid.setSelected(canvas.showGrid);
         grid.setOpaque(false);
         grid.addActionListener(e->{canvas.showGrid=grid.isSelected();canvas.repaint();});
         bar.add(grid);
@@ -329,6 +378,12 @@ public final class LayoutDesigner extends JDialog {
         preview.updateMap(canvas.layout.ground,canvas.layout.level,canvas.layout.objects);
         int highest=0;
         for (int[] row:canvas.layout.level) for (int value:row) highest=Math.max(highest,value);
+        if(patch) {
+            int changed=canvas.changedTiles();
+            build.setEnabled(changed>0);
+            stats.setText("40 × 40     ·     "+changed+" changed     ·     Highest level "+highest);
+            return;
+        }
         int count=canvas.layout.objects.size();
         stats.setText("40 × 40 tiles     ·     " + (highest==0 ? "Flat" : "Levels 0–"+highest)
             + "     ·     " + count + (count==1 ? " object" : " objects"));
@@ -375,6 +430,8 @@ public final class LayoutDesigner extends JDialog {
 
     private boolean leave() {
         if (!dirty()) return true;
+        if(patch)return JOptionPane.showConfirmDialog(this,"Discard changes to this region?","Elevation",
+            JOptionPane.OK_CANCEL_OPTION,JOptionPane.WARNING_MESSAGE)==JOptionPane.OK_OPTION;
         int ask=JOptionPane.showConfirmDialog(this,"Save your edits to " + title + "?","Map designer",JOptionPane.YES_NO_CANCEL_OPTION);
         return ask==JOptionPane.NO_OPTION || ask==JOptionPane.YES_OPTION && save(false);
     }
@@ -424,10 +481,20 @@ public final class LayoutDesigner extends JDialog {
         String warning=target.label+"\n\nReplace all 1,600 tiles, 3D geometry, collision, extra layers and props in this region?\n"
             + "This packs the whole workspace into the selected RomFS. Work on a copy.\n"
             + "Existing NPCs, warps, triggers and encounter tables stay in place. Check them after compiling.\n"
+            + "Blocked exterior doors stay blocked. Their warp heights follow the floor just south of each door.\n"
             + "Additional doors and signs can be configured during compilation.";
-        if (JOptionPane.showConfirmDialog(this,warning,"Compile 3D map",JOptionPane.OK_CANCEL_OPTION,
+        if(patch) {
+            int affected=0;
+            for(LayoutTarget.Anchor mark:target.anchors)if(canvas.changedAt(mark.x,mark.y))affected++;
+            warning=target.label+"\n\nRebuild the floor and collision on "+canvas.changedTiles()+" changed tiles?\n"
+                + "Terrain labels come from movement data. Surfaces on edited tiles can look different.\n"
+                + "Exterior door heights follow their south approach. Other events, props and upper layers stay in place.\n"
+                + (affected>0 ? affected+" NPC or warp positions overlap these changes. Check their heights.\n" : "")
+                + "\nThis packs the workspace into your working copy of the game.";
+        }
+        if (JOptionPane.showConfirmDialog(this,warning,patch?"Apply elevation":"Compile 3D map",JOptionPane.OK_CANCEL_OPTION,
                 JOptionPane.WARNING_MESSAGE)!=JOptionPane.OK_OPTION) return;
-        if (dirty()) {
+        if (!patch && dirty()) {
             int choice=JOptionPane.showConfirmDialog(this,"Save the editable layout file too?","Keep a layout copy",
                 JOptionPane.YES_NO_CANCEL_OPTION);
             if (choice!=JOptionPane.NO_OPTION && (choice!=JOptionPane.YES_OPTION || !save(false))) return;

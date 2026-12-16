@@ -5,8 +5,10 @@ import ctrmap.MapPainter;
 import ctrmap.Workspace;
 import ctrmap.WorkspaceSession;
 import ctrmap.formats.containers.ZO;
+import ctrmap.formats.gfcollision.GfColl;
 import ctrmap.formats.h3d.BuildingCatalog;
 import ctrmap.formats.mapmatrix.MapMatrix;
+import ctrmap.formats.tilemap.PaintedHeights;
 import ctrmap.formats.tilemap.TilePalette;
 import ctrmap.formats.zone.Zone;
 import ctrmap.gamedef.ArchiveType;
@@ -70,9 +72,21 @@ public final class LayoutCompilerTest {
 		}
 	}
 
+	/** The old terrain, clipped to x=252, cannot reach the next centre at x=261. */
+	private static void raisedTileBesideLongTriangle() {
+		byte[] coll = GfColl.build(Arrays.asList(
+				new float[]{-360, 0, 360, 252, 0, 252, -360, 0, -360},
+				new float[]{252, 18, 252, 252, 18, 270, 270, 18, 252},
+				new float[]{270, 18, 252, 252, 18, 270, 270, 18, 270}), null);
+		if (PaintedHeights.sampleBaseY(coll)[34][34] != 18) {
+			throw new AssertionError("An adjacent floor hid the edited tile");
+		}
+	}
+
 	public static void main(String[] args) throws Exception {
 		Workspace.reset();
 		try {
+			raisedTileBesideLongTriangle();
 			TilePalette[][] grid = DemoMap.layout();
 			int[][] levels = new int[N][N];
 			refused("40 × 40", () -> MapPainter.buildLayout(null, grid, new int[N - 1][N], EMPTY, null));

@@ -49,6 +49,8 @@ public final class MapBrowser extends JPanel {
 
 	private final JComboBox<?> zones;
 	private final IntSupplier openIndex;
+	private final javax.swing.JCheckBox added = new javax.swing.JCheckBox("Added maps");
+	private boolean oras;
 	private final List<Integer> slots = new ArrayList<>();
 	private final JList<String> maps = new JList<>();
 	private final JLabel count = new JLabel();
@@ -174,8 +176,29 @@ public final class MapBrowser extends JPanel {
 			focusSearch();
 		});
 		filter.add(clear, BorderLayout.EAST);
-		top.add(filter, BorderLayout.SOUTH);
+		JPanel filters = new JPanel(new BorderLayout(0, 4));
+		filters.setOpaque(false);
+		filters.add(filter);
+		added.setOpaque(false);
+		added.setVisible(false);
+		added.setForeground(INK);
+		added.setToolTipText("Show all added zone IDs including spare maps");
+		added.addActionListener(e -> refresh());
+		filters.add(added, BorderLayout.SOUTH);
+		top.add(filters, BorderLayout.SOUTH);
 		return top;
+	}
+
+	public void setOras(boolean enabled) {
+		oras = enabled;
+		if (!enabled) added.setSelected(false);
+		refresh();
+	}
+
+	public void reveal(int id) {
+		if (id < ctrmap.formats.codepatch.ZoneLimitPatch.BASE_ZONES) added.setSelected(false);
+		search.setText("");
+		refresh();
 	}
 
 	public void focusSearch() {
@@ -224,6 +247,9 @@ public final class MapBrowser extends JPanel {
 		String query = search.getText().trim().toLowerCase(Locale.ROOT);
 		clear.setVisible(!search.getText().isEmpty());
 		int total = zones.getItemCount();
+		int stock = ctrmap.formats.codepatch.ZoneLimitPatch.BASE_ZONES;
+		added.setVisible(oras && total > stock);
+		int first = added.isVisible() && added.isSelected() ? stock : 0;
 		slots.clear();
 		int exact = -1;
 		try {
@@ -231,11 +257,11 @@ public final class MapBrowser extends JPanel {
 		} catch (NumberFormatException ignored) {
 			// A partial name is the other supported query.
 		}
-		if (exact >= 0 && exact < total) {
+		if (exact >= first && exact < total) {
 			slots.add(exact);
 		}
 		if (!query.startsWith("#")) {
-			for (int i = 0; i < total; i++) {
+			for (int i = first; i < total; i++) {
 				if (i != exact && (query.isEmpty() || name(String.valueOf(zones.getItemAt(i)), i)
 						.toLowerCase(Locale.ROOT).contains(query))) {
 					slots.add(i);
@@ -252,7 +278,7 @@ public final class MapBrowser extends JPanel {
 		} finally {
 			changing = false;
 		}
-		count.setText(query.isEmpty() ? Integer.toString(total) : slots.size() + " / " + total);
+		count.setText(query.isEmpty() && first == 0 ? Integer.toString(total) : slots.size() + " / " + total);
 		empty.setText(total == 0 ? "No maps loaded" : "No matching maps");
 		layout.show(body, slots.isEmpty() ? "empty" : "maps");
 		syncSelection();

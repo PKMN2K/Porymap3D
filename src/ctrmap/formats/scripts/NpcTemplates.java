@@ -325,7 +325,7 @@ public class NpcTemplates {
 		script.decompressThis();
 		PawnInstruction wrapper = ZoneScriptAnalyzer.findGiveWrapper(script);
 		if (wrapper == null) {
-			throw new IllegalStateException("The zone script has no give-item routine (present in 120 of " + ctrmap.formats.codepatch.ZoneLimitPatch.BASE_ZONES + " vanilla zones).");
+			throw new IllegalStateException("The zone script has no give-item routine with three arguments.");
 		}
 		if (onceFlag < 0) {
 			return TalkerScriptWizard.cloneCallerSub(measured, script, wrapper, new int[]{GIVE_MODE, count, itemId, GIVE_ARG_BYTES});

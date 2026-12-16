@@ -1,5 +1,6 @@
 package ctrmap.humaninterface;
 
+import ctrmap.ElevationEdit;
 import ctrmap.LoadedZone;
 import ctrmap.MapLayout;
 import ctrmap.MapPainter;
@@ -33,6 +34,7 @@ import javax.swing.SwingWorker;
 /** A transient preview and compile destination. A .p3l can never choose its own target. */
 final class LayoutTarget {
     final int zone, region;
+    final ElevationEdit elevation;
     final String label;
     final List<Anchor> anchors;
     private final LoadedZone loaded;
@@ -40,11 +42,17 @@ final class LayoutTarget {
     private final PaintForm painter;
 
     LayoutTarget(LoadedZone loaded, PaintForm painter) {
+        this(loaded,painter,null);
+    }
+
+    LayoutTarget(LoadedZone loaded, PaintForm painter, ElevationEdit elevation) {
+        this.elevation=elevation;
         this.painter = painter;
         this.loaded = loaded;
         this.session = Workspace.session();
         zone = loaded.index();
-        int[] cell = MapPainter.firstRegionCell(loaded);
+        int[] cell = elevation==null ? MapPainter.firstRegionCell(loaded)
+            : new int[]{elevation.region,elevation.x,elevation.y};
         if (cell==null) throw new IllegalStateException("This map has no terrain region.");
         region = cell[0];
         label = "Zone " + zone + "   ·   Region " + region + "   ·   Cell " + cell[1] + ", " + cell[2];
@@ -84,13 +92,14 @@ final class LayoutTarget {
     private void check() {
         if (session==null || Workspace.session()!=session || !loaded.isOpen() || loaded.index()!=zone)
             throw new IllegalStateException("The active zone changed. Reopen the designer.");
+        if (elevation!=null) return; // The elevation snapshot verifies matrix, region and source before preview or commit.
         int[] cell = MapPainter.firstRegionCell(loaded);
         if (cell==null || cell[0]!=region) throw new IllegalStateException("The destination region changed. Reopen the designer.");
     }
 
     boolean compile(MapLayout layout) throws Exception {
         check();
-        return painter.compileDesign(layout, zone, region);
+        return painter.compileDesign(layout, zone, region, elevation);
     }
 
     /** Build from the same model and donor textures as the writer, entirely in memory. */
@@ -99,9 +108,14 @@ final class LayoutTarget {
         final byte[] model, grass;
         final String stats;
         Scene(MapLayout design, int region, int area) throws Exception {
+            this(design,region,area,null);
+        }
+        Scene(MapLayout design, int region, int area, ElevationEdit elevation) throws Exception {
             GR gr = new GR(Workspace.getWorkspaceFile(ArchiveType.FIELD_DATA,region),Workspace.session());
             Map<Integer,Set<String>> imports = new LinkedHashMap<>();
-            RegionFactory.BlankContent built = MapPainter.buildLayout(gr.getFile(1),design.ground,design.level,design.objects,imports);
+            RegionFactory.BlankContent built = elevation==null
+                ? MapPainter.buildLayout(gr.getFile(1),design.ground,design.level,design.objects,imports)
+                : elevation.preview(design,imports);
             model=built.model;
             grass=built.tallGrass;
             BchMapModel bch=new BchMapModel(model);
@@ -138,7 +152,7 @@ final class LayoutTarget {
         // Probe GL on the event thread before the worker consults the cached result.
         boolean render=GlSupport.available();
         SwingWorker<Scene,Void> task = new SwingWorker<Scene,Void>() {
-            @Override protected Scene doInBackground() throws Exception { return new Scene(design,region,area); }
+            @Override protected Scene doInBackground() throws Exception { return new Scene(design,region,area,elevation); }
             @Override protected void done() { dlg.dispose(); }
         };
         task.execute();

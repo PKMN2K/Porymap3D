@@ -182,6 +182,8 @@ public class WarpEditForm extends javax.swing.JPanel {
 		warp2.z = (Integer) z.getValue();
 		warp2.w = (Integer) w.getValue();
 		warp2.h = (Integer) h.getValue();
+		warp2.u14 = warp.u14; // preserve fields with no widget when committing the open event
+		warp2.u16 = warp.u16;
 		warp2.faceDirection = Combos.keep(facedir, shownFacing, warp.faceDirection);
 		if (!warp.sameValues(warp2)) {
 			e.warps.set(warpIndex, warp2);

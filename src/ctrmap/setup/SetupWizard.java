@@ -217,11 +217,10 @@ public class SetupWizard extends JDialog {
 		p.add(prose("Porymap3D edits ORAS maps, buildings,"
 				+ " the people in them and what they say."));
 		p.add(gap(12));
-		p.add(lede("It needs one thing from you: a copy of your own game, unpacked into a folder."));
+		p.add(lede("Choose your own extracted game or import a decrypted ORAS image."));
 		p.add(gap(6));
-		p.add(prose("Use a COPY of your extracted game. Packing changes the archives in place. Unpack"
-				+ " your game from a cartridge or eShop copy that you own, using a 3DS"
-				+ " dumping tool."));
+		p.add(prose("Import builds a separate project and leaves the original image untouched."
+				+ " If you choose an extracted folder, work on a copy. Packing updates its archives in place."));
 		p.add(gap(12));
 		p.add(prose("Omega Ruby and Alpha Sapphire support terrain editing. X and Y support viewing and geometry only."));
 		p.add(gap(12));
@@ -232,8 +231,8 @@ public class SetupWizard extends JDialog {
 
 	private JPanel gamePanel() {
 		JPanel p = column();
-		p.add(prose("Choose the folder your game was unpacked into. It is the folder that"
-				+ " contains folders named \"a\", \"sound\" and \"shader\"."));
+		p.add(prose("Choose the RomFS folder containing the a directory, or import your ORAS image."
+				+ " For a split archive, keep all parts together and select .zip.001."));
 		p.add(gap(10));
 		JPanel row = new JPanel(new BorderLayout(6, 0));
 		JButton browse = new JButton("Browse...");
@@ -245,6 +244,17 @@ public class SetupWizard extends JDialog {
 		p.add(gap(4));
 		JPanel finders = new JPanel(new FlowLayout(FlowLayout.LEFT, 0, 0));
 		finders.setAlignmentX(0f);
+		JButton fromImage = new JButton("Import game…");
+		fromImage.addActionListener(e -> {
+			File root = OrasImport.choose(this);
+			if (root != null) {
+				gameField.setText(new File(root, "RomFS").getAbsolutePath());
+				wsField.setText(new File(root, "Workspace").getAbsolutePath());
+				revalidateGame();
+			}
+		});
+		finders.add(fromImage);
+		finders.add(Box.createHorizontalStrut(8));
 		finders.add(findForMe);
 		finders.add(Box.createHorizontalStrut(8));
 		finders.add(useSuggestion);

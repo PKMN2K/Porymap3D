@@ -80,7 +80,7 @@ public class ZoneRepurposeScannerTest {
 
 		check(ZoneRepurposeScanner.BASE_ZONES == 536,
 				"the base-zone ceiling is " + ZoneRepurposeScanner.BASE_ZONES
-				+ ", the index above which zones cannot run field scripts");
+				+ ", the number of retail zones");
 
 		labelsSayWhichTier();
 		theReportCountsEachTier();

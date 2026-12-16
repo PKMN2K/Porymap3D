@@ -176,8 +176,9 @@ public class GauntletScriptWizard {
 		int nResult = PawnEmitter.findOrAddNative(script, GfHash.hashForName("_BattleGetResult"));
 		int nWorkGet = PawnEmitter.findOrAddNative(script, GfHash.hashForName("WorkGet"));
 		int nWorkSet = PawnEmitter.findOrAddNative(script, GfHash.hashForName("WorkSet"));
-		int nGetBP = PawnEmitter.findOrAddNative(script, GfHash.hashForName("PlayerGetBP"));
-		int nSetBP = PawnEmitter.findOrAddNative(script, GfHash.hashForName("PlayerSetBP"));
+		boolean paysBP = cfg.bpPerWin > 0 || (cfg.milestone > 0 && cfg.milestoneBonus > 0);
+		int nGetBP = paysBP ? PawnEmitter.findOrAddNative(script, GfHash.hashForName("PlayerGetBP")) : -1;
+		int nSetBP = paysBP ? PawnEmitter.findOrAddNative(script, GfHash.hashForName("PlayerSetBP")) : -1;
 		int nLose = cfg.loseWhiteout
 				? PawnEmitter.findOrAddNative(script, GfHash.hashForName("CallTrainerLose")) : -1;
 

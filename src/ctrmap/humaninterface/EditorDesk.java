@@ -103,6 +103,7 @@ public final class EditorDesk {
 
     public void mode(boolean demo, boolean oras) {
         practice = demo;
+        zones.setOras(!demo && oras);
         list.removeAll();
         list.add(demo ? practiceList : zones, BorderLayout.CENTER);
         if (demo) list.add(practiceHelp, BorderLayout.SOUTH);
@@ -116,6 +117,8 @@ public final class EditorDesk {
         map.repaint();
         if (!demo) practiceIndex = -1;
     }
+
+    public void reveal(int id) { zones.reveal(id); }
 
     public void search() { (practice ? practiceList : zones).focusSearch(); }
 

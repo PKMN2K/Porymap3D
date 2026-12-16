@@ -195,6 +195,7 @@ public class CtrmapMainframe {
 
 	/** The World Editor's tool row: the one handle for "pick this tool" and "which view is up". */
 	private WorldEditorToolbar worldToolbar;
+	private ctrmap.humaninterface.MapWorkspace mapActions;
     private EditorDesk desk;
     private int practiceIndex = -1;
     private boolean practice;
@@ -899,7 +900,20 @@ public class CtrmapMainframe {
 
 		worldToolbar = new WorldEditorToolbar(tilemapInput, CtrmapMainframe.this::toggleView,
 				CtrmapMainframe.this::toggleSceneFog, zoneHistory);
-		tileEditMasterPnl.add(worldToolbar, BorderLayout.NORTH);
+		mapActions = new ctrmap.humaninterface.MapWorkspace(loadedZone, this::newMap,
+				() -> ctrmap.humaninterface.MapEvents.open(frame, loadedZone, mTileMapPanel, zoneViews, zoneHistory,
+						mNPCEditForm, mScriptPnl, id -> { mScriptPnl.focusCase(id); tabs.setSelectedIndex(5); },
+						() -> { showWorldEditor(); showView3D(false); }),
+				() -> {
+					if (zoneViews.commit() && ctrmap.humaninterface.EventScripts.edit(frame, loadedZone, mScriptPnl, zoneHistory, null))
+						zoneViews.showEntities(loadedZone.open());
+				}, () -> mPaintForm.editElevation(frame), this::openEncounters,
+				() -> tabs.setSelectedComponent(zoneTabPnl));
+		mapActions.setVisible(false);
+		JPanel worldTools = new JPanel(new BorderLayout());
+		worldTools.add(mapActions, BorderLayout.NORTH);
+		worldTools.add(worldToolbar, BorderLayout.CENTER);
+		tileEditMasterPnl.add(worldTools, BorderLayout.NORTH);
         mTilemapScrollPane.setBorder(null);
         jsp.setBorder(null);
         jsp.setResizeWeight(1.0);
@@ -911,6 +925,7 @@ public class CtrmapMainframe {
                 practice || game == null || game.game() != ctrmap.gamedef.GameType.ORAS
                     ? null : Workspace.session().gameDir().toPath()).setVisible(true));
         zoneHistory.addListener(desk::refresh);
+        zoneHistory.addListener(mapActions::refresh);
         tileEditMasterPnl.add(jsp, BorderLayout.CENTER);
 
 		collEditMasterPnl.add(buildCollisionActionsBar(), BorderLayout.NORTH);   //the tab's own actions (census M.146)
@@ -1083,10 +1098,23 @@ public class CtrmapMainframe {
         if (game == null && !practice) { unloadEditors(); startPractice(); }
     }
 
+    private void newMap() {
+        if (practice || game == null || !loadedZone.isOpen()) return;
+        if (!openEditors.saveAll(true)) return;
+        int id = NewMapWizard.show(frame, game, loadedZone.index(), workspaceOps(), this::readTheWorkspaceAgain);
+        if (id < 0) return;
+        mZonePnl.loadEverything(() -> {
+            desk.reveal(id);
+            mZonePnl.selectZone(id);
+        });
+    }
+
     private void updateMode() {
         if (desk == null) return;
         desk.mode(practice, game != null && game.game() == ctrmap.gamedef.GameType.ORAS);
         worldToolbar.practiceMode(practice);
+        mapActions.setVisible(!practice && game != null && game.game() == ctrmap.gamedef.GameType.ORAS);
+        mapActions.refresh();
         tabs.setSelectedComponent(tileEditMasterPnl);
         for (int i=1; i<tabs.getTabCount(); i++) {
             tabs.setEnabledAt(i, !practice);
@@ -1336,7 +1364,7 @@ public class CtrmapMainframe {
 		//THE OWNER'S REQUEST OF 2026-09-11, under its own name: re-link a zone to what it shares. A warp connector
 		//was built in its place and called "Connect zones"; the owner had it removed (2026-10-23)
 		RELINK_ZONE(Area.ZONE, "Re-link zone (share a map or area again)...", "Re-link zone",
-				"Point a zone back at the map, area, story text or script it shipped sharing with other zones - or share"
+				"Point a zone back at the map, area, story text or script tag it shipped sharing with other zones - or share"
 				+ " another zone's. Undoes a zone being made independent.", CtrmapMainframe::relinkZoneAction),
 		RENAME_ZONE(Area.ZONE, "Rename zone (in-game name)...", "Rename",
 				"Rename the loaded zone's in-game location banner.", CtrmapMainframe::renameZoneAction),
@@ -1641,6 +1669,7 @@ public class CtrmapMainframe {
         tabs.setSelectedComponent(tileEditMasterPnl);
         if (desk != null && !practice) {
             desk.active(mZonePnl.openMapName(), -1);
+            mapActions.refresh();
         }
 	}
 
@@ -2025,7 +2054,7 @@ public class CtrmapMainframe {
 
 	/** What Help > About says: this build, this project, and whose work it stands on. */
 	private static String aboutText() {
-		return "Porymap3D 0.3   •   ORAS maps and trainer animations\nhttps://github.com/PKMN2K/Porymap3D\n\nBased on CTRMap-F5 1.0.5 and later changes\n"
+		return "Porymap3D 0.4   •   ORAS maps, events and trainer animations\nhttps://github.com/PKMN2K/Porymap3D\n\nBased on CTRMap-F5 1.0.5 and later changes\n"
 				+ "https://github.com/" + ctrmap.update.UpdateChecker.REPO + "\n\n"
 				+ "A map and game-data editor for Pokemon Omega Ruby and Alpha Sapphire, a fork of\n"
 				+ "CTRMap by HelloOO7 (github.com/HelloOO7/CTRMap, 2019).\n\n"
@@ -2423,7 +2452,11 @@ public class CtrmapMainframe {
 			JFileChooser fc = folderDialog(folderField.getText(), "Mod folder (Azahar mods\\<title>, or your SD luma\\titles\\<title>)");
 			fillWith(folderField, ctrmap.Ui.choose(frame, fc, false) != null ? fc.getSelectedFile() : null);
 		});
-		final javax.swing.JTextField ipsField = new javax.swing.JTextField("");
+		File projectIps = NewMapWizard.patchFile(game);
+		boolean expanded = game.game() == ctrmap.gamedef.GameType.ORAS
+				&& loadedZone.count() > ctrmap.formats.codepatch.ZoneLimitPatch.BASE_ZONES;
+		final javax.swing.JTextField ipsField = new javax.swing.JTextField(
+				expanded && projectIps.isFile() ? projectIps.getAbsolutePath() : "");
 		javax.swing.JButton ipsBrowse = new javax.swing.JButton("Browse...");
 		ipsBrowse.addActionListener((java.awt.event.ActionEvent ev) ->
 				fillWith(ipsField, picked(openDialog("LAST_DIR_IPS", "Optional: pick a code.ips (from Add zones) to install"), "LAST_DIR_IPS")));
@@ -2452,7 +2485,8 @@ public class CtrmapMainframe {
 			" ",
 			"Title ID:", titleField,
 			"Mod folder (Azahar auto-detected; Browse to your SD card for a 3DS/Luma):", folderRow,
-			"Code patch to install (optional - the code.ips from 'Add zones', or Make one for the zones this game holds):", ipsRow,
+			expanded ? "Required patch for the added maps. Regenerate it if the zone count changed." :
+				"Optional code.ips patch for this project", ipsRow,
 			" ",
 			parked
 			? "The mod is currently OFF - the game boots completely stock."
@@ -2477,6 +2511,21 @@ public class CtrmapMainframe {
 		}
 		String ipsPath = ipsField.getText().trim();
 		final File ips = ipsPath.isEmpty() ? null : new File(ipsPath);
+		if (!openEditors.saveAll(true)) return;
+		if (game.game() == ctrmap.gamedef.GameType.ORAS) {
+			try {
+				MasterTable current = MasterTable.read(game);
+				if (current.zones() > ctrmap.formats.codepatch.ZoneLimitPatch.BASE_ZONES) {
+					if (ips == null || !ips.isFile() || ips.length() > 32 * 1024 * 1024)
+						throw new java.io.IOException("New maps require a matching code.ips. Choose Make zone-limit patch.");
+					ctrmap.formats.codepatch.ZoneLimitPatch.verifyIPS(current.zones(),
+							java.nio.file.Files.readAllBytes(ips.toPath()), current.bytes());
+				}
+			} catch (java.io.IOException | IllegalStateException | IllegalArgumentException ex) {
+				Ui.error(frame, Ui.reason(ex), "Cannot deploy these maps");
+				return;
+			}
+		}
 		// Always Pack first so the deployed RomFS reflects the LATEST edits. Deploying
 		// stale (un-packed) data is the #1 cause of "my change didn't show up" - e.g. a
 		// talking NPC whose story-text line was edited but never packed will freeze in
@@ -3165,16 +3214,8 @@ public class CtrmapMainframe {
 		}
 	}
 
-	/**
-	 * Lists base zones (index &lt; 536) that can host interactive custom content
-	 * (see {@link ZoneRepurposeScanner}) - the workaround for appended zones not
-	 * being able to run scripts.
-	 */
+	/** Find existing slots when a project needs to stay within the retail zone table. */
 	private void findReusableZonesAction() {
-		//the scanner is the other half of ZONE_APPEND: it exists because
-		//appended zones cannot run scripts, so it hunts retail zones safe to
-		//overwrite instead. "This is ORAS-only in v1" named neither the game
-		//the user had open nor anything they could act on.
 		if (refuseUnsupported(GameProfile.Feature.ZONE_APPEND, "Find reusable zones",
 				"Finding reusable base zones",
 				"The scan reads every zone header, its script and its warps to judge"
@@ -3582,13 +3623,12 @@ public class CtrmapMainframe {
 	}
 
 	/**
-	 * "Set up a Battle facility here": replaces the loaded BASE zone with a copy
+	 * "Set up a Battle facility here": replaces the loaded zone with a copy
 	 * of a retail Battle facility lobby (Maison or Institute) - script AND
 	 * entities verbatim, so the facility's engine logic is exactly retail - then
 	 * forks its geometry so edits stay local. The starting point for ANY custom
 	 * battle facility: author opponents in the pools' free slots (Game Data ->
-	 * Facility opponents) and edit the text, then deploy. Must target a base
-	 * zone (index &lt; 536) because appended zones cannot run field scripts.
+	 * Facility opponents) and edit the text, then deploy.
 	 */
 	private void setupFacilityAction() {
 		//MAISON, not "is it ORAS": what this needs is a game whose battle
@@ -3603,7 +3643,7 @@ public class CtrmapMainframe {
 			return;
 		}
 		if (loadedZone == null || loadedZone.index() < 0) {
-			Ui.error(frame, "Load the base zone to convert first (Zone tab).", "Set up Battle facility");
+			Ui.error(frame, "Load the zone to convert first (Zone tab).", "Set up Battle facility");
 			return;
 		}
 		final int dstIndex = loadedZone.index();
@@ -3615,11 +3655,7 @@ public class CtrmapMainframe {
 			return;
 		}
 		if (dstIndex >= baseZones) {
-			Ui.error(frame,
-					"This is an appended zone (index " + dstIndex + "). Appended zones cannot run field\n"
-					+ "scripts, so a facility must go in a base zone (< " + baseZones + "). Load or repurpose a\n"
-					+ "base zone (e.g. an unused one, via Zone > Empty zone) and try again.",
-					"Set up Battle facility");
+			Ui.error(frame, "Reload the map list and select an existing zone.", "Set up Battle facility");
 			return;
 		}
 		//two ways to build a facility - offer both honestly

@@ -1,6 +1,7 @@
 package ctrmap.humaninterface;
 
 import ctrmap.AreaForker;
+import ctrmap.ElevationEdit;
 import ctrmap.LoadedZone;
 import ctrmap.Workspace;
 import ctrmap.formats.containers.GR;
@@ -1217,7 +1218,47 @@ public class PaintForm extends JPanel {
         designer.showDesign(target, practice, note);
     }
 
-    boolean compileDesign(ctrmap.MapLayout design, int zone, int region) throws Exception {
+    /** Work on a specific existing region. The reusable scratch designer keeps its own document. */
+    public void editElevation(javax.swing.JFrame owner) {
+        if (!Workspace.isValid() || !Workspace.profile().supports(GameProfile.Feature.TILE_PAINTER)
+                || Workspace.variant()!=GameProfile.Variant.RETAIL || !loadedZone.isOpen()) {
+            ctrmap.Ui.error(owner,"Select a map in an ORAS workspace first.","Elevation");
+            return;
+        }
+        if (pendingTerrain()) {
+            ctrmap.Ui.error(owner,"Apply or discard pending Terrain strokes before editing elevation.","Elevation");
+            return;
+        }
+        int zone=loadedZone.index();
+        if (!openEditors.saveAll(true) || !loadedZone.isOpen() || loadedZone.index()!=zone) return;
+        try {
+            int[][] regions=ElevationEdit.cells(loadedZone);
+            if (regions.length==0) throw new IllegalStateException("This map has no terrain region of its own.");
+            int chosen=0;
+            if (regions.length>1) {
+                int[] main=MapPainter.firstRegionCell(loadedZone);
+                String[] labels=new String[regions.length];
+                for(int i=0;i<regions.length;i++){
+                    int[] c=regions[i];
+                    labels[i]="Cell "+c[1]+", "+c[2]+"    ·    Region "+c[0]+"    ·    X "+(40*c[1])+"    Y "+(40*c[2]);
+                    if(java.util.Arrays.equals(main,c)) chosen=i;
+                }
+                Object choice=JOptionPane.showInputDialog(owner,"Choose a 40 × 40 cell in map "+zone,
+                    "Edit elevation",JOptionPane.PLAIN_MESSAGE,null,labels,labels[chosen]);
+                if(choice==null)return;
+                chosen=java.util.Arrays.asList(labels).indexOf(choice);
+            }
+            ElevationEdit patch=new ElevationEdit(loadedZone,regions[chosen]);
+            LayoutTarget target=new LayoutTarget(loadedZone,this,patch);
+            LayoutDesigner dialog=new LayoutDesigner(owner,map,target);
+            try {dialog.showDesign(target,false,"");}
+            finally {dialog.dispose();}
+        } catch (Exception problem) {
+            ctrmap.Ui.error(owner,ctrmap.Ui.reason(problem),"Elevation");
+        }
+    }
+
+    boolean compileDesign(ctrmap.MapLayout design, int zone, int region, ElevationEdit patch) throws Exception {
         if (pendingTerrain()) {
             throw new IllegalStateException("Apply or discard pending edits in Terrain before replacing the region.");
         }
@@ -1229,7 +1270,9 @@ public class PaintForm extends JPanel {
         prompts.deferPack = true;
         String report;
         try (ctrmap.WorkspaceUnit unit = ctrmap.WorkspaceUnit.begin("Compile layout to zone " + zone, Workspace.session())) {
-            report = MapPainter.compileLayout(loadedZone, zone, region, design.ground, design.level, design.objects, prompts);
+            report = patch==null
+                ? MapPainter.compileLayout(loadedZone, zone, region, design.ground, design.level, design.objects, prompts)
+                : patch.compile(design,prompts);
             ctrmap.WorkspaceUnit.inMemory(reread, reread);
             ops.keep(unit.commitKeeping());
         }

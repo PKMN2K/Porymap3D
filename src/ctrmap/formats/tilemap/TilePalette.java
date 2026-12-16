@@ -54,9 +54,8 @@ public enum TilePalette {
 	//foam. "taki" is the real cue (d101r_taki0, takigake02 both read blue).
 	WATERFALL("Waterfall", new int[]{0x23, 0x00, 0x1A, 0x40}, true, true, 0x5AA0F0,
 			new String[]{"taki", "water"}),
-	//The tile under a retail door is the plain blocked tuple: measured across
-	//all 911 warp entities, none sits on anything else, and the warp entity
-	//does the work. 01 00 0E D4 - once painted here as the door - is the
+	//Exterior doors use a blocked tile. Interior exits can use walkable
+	//ground instead. 01 00 0E D4 - once painted here as the door - is the
 	//code of Littleroot's bookshelf row, impassable furniture that no warp
 	//ever backs.
 	DOOR("Door / warp tile", new int[]{0x21, 0x00, 0x00, 0x01}, false, false, 0xB05A3C,

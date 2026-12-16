@@ -14,6 +14,9 @@ import ctrmap.Workspace;
 import ctrmap.formats.garc.GARC;
 import ctrmap.formats.h3d.model.H3DModel;
 import ctrmap.formats.scripts.GFLPawnScript;
+import ctrmap.formats.scripts.FacilityScriptWizard;
+import ctrmap.formats.scripts.GiveWrapperInjector;
+import ctrmap.formats.scripts.PawnClosure;
 import ctrmap.formats.scripts.MsgWrapperInjector;
 import ctrmap.formats.scripts.NpcTemplates;
 import ctrmap.formats.scripts.SignWrapperInjector;
@@ -87,6 +90,9 @@ public class NPCEditForm extends javax.swing.JPanel implements CM3DRenderable {
 	 * reaching into the main window for the only one that exists.
 	 */
 	private final TileMapPanel map;
+	// Keep one lookup for this form. A fresh method reference on every refresh
+	// makes identical NPCs look edited to the history and clears Redo.
+	private final ZoneEntities.GroundHeight ground;
 
 	/** Writing the open zone back, handed in: this form does it after four edits. */
 	private final ZoneSaver zoneSaver;
@@ -136,6 +142,7 @@ public class NPCEditForm extends javax.swing.JPanel implements CM3DRenderable {
 		}
 		this.toolPane = toolPane;
 		this.map = map;
+		this.ground = map == null ? ZoneEntities.GroundHeight.NONE : map::getHeightAtWorldLoc;
 		if (navi == null) {
 			throw new IllegalArgumentException("NPCEditForm must be handed a Navigator - the gizmo it moves");
 		}
@@ -346,7 +353,7 @@ public class NPCEditForm extends javax.swing.JPanel implements CM3DRenderable {
 		//the gizmo drags the NPC through MapObject, and the NPC takes its
 		//altitude from the ground it is handed here: the panel's meshes when
 		//there is a panel, nothing (altitude kept) in a guard test without one
-		e.npcs.get(index).standOn(map == null ? null : map::getHeightAtWorldLoc);
+		e.npcs.get(index).standOn(ground);
 		navi.follow(e.npcs.get(index));
 		scriptIds.show(npc.script);
 		updateDialogueSection();
@@ -613,7 +620,7 @@ public class NPCEditForm extends javax.swing.JPanel implements CM3DRenderable {
 	 * text could not be read. A false alarm was the fear; a missed freeze is the
 	 * cost, and "could not check" is neither - the caller says it as such.
 	 */
-	private String talkerMessageProblem(int scriptId) throws IOException {
+	String talkerMessageProblem(int scriptId) throws IOException {
 		Zone zone = getLoadedZone();
 		if (zone == null || zone.s == null || scriptId >= TalkerScriptWizard.ENGINE_RESERVED_MIN) {
 			return null; //no zone script to run, or an engine script: not a talker
@@ -907,6 +914,24 @@ public class NPCEditForm extends javax.swing.JPanel implements CM3DRenderable {
 		return scriptChanged ? DialogueEdit.REPOINTED : DialogueEdit.IN_PLACE;
 	}
 
+    // Map events can start the existing wizards at a selected tile without moving the main viewport.
+    private Point templateAnchor;
+    private Point templateTile() {
+        return templateAnchor == null ? viewportCentre.tile() : new Point(templateAnchor);
+    }
+    void createEventAt(Point location) {
+        templateAnchor = new Point(location);
+        try {
+            btnAddTalkerActionPerformed(null);
+        } finally {
+            templateAnchor = null;
+        }
+    }
+    void editEventDialogue(int index) {
+        setNPC(index);
+        if (npcIndex == index) btnEditDialogueActionPerformed(null);
+    }
+
 	private void btnAddTalkerActionPerformed(java.awt.event.ActionEvent evt) {//GEN-FIRST:event_btnAddTalkerActionPerformed
 		Zone zone = getLoadedZone();
 		if (zone == null || zone.s == null || e == null) {
@@ -921,6 +946,9 @@ public class NPCEditForm extends javax.swing.JPanel implements CM3DRenderable {
 		//pick which template to add; "Talking NPC" continues the proven flow below,
 		//the others dispatch to their own self-contained handlers
 		String[] templates = {"Talking NPC", "Sign", "Item giver", "Trainer", "Battle challenge (own trainers)", "Give BP"};
+		if (!FacilityScriptWizard.supportsBattlePoints(loadedZone.index(), zone)) {
+			templates = java.util.Arrays.copyOf(templates, templates.length - 1);
+		}
 		Object choice = ctrmap.Ui.input("What would you like to add?", "Add NPC / object",
 				JOptionPane.PLAIN_MESSAGE, templates, templates[0]);
 		if (choice == null) {
@@ -983,7 +1011,7 @@ public class NPCEditForm extends javax.swing.JPanel implements CM3DRenderable {
 			return;
 		}
 		if (addTalker(zone, msg, form.text(), form.model(), injectWrapper ? wrapperDonor : null,
-				viewportCentre.tile()) != null) {
+				templateTile()) != null) {
 			finishNpcAdd(zone, true);
 			repaintFrame();
 		}
@@ -1067,7 +1095,7 @@ public class NPCEditForm extends javax.swing.JPanel implements CM3DRenderable {
 			return;
 		}
 		if (addSign(zone, msg, form.text(), form.signType(), needsWrapper ? signDonor : null,
-				viewportCentre.tile())) {
+				templateTile())) {
 			saveZoneScript(zone);
 			//THE SCRIPT LIST HAS TO BE REBUILT HERE, and only here, which is the
 			//decision this line records. addSign creates a script case that was not
@@ -1123,15 +1151,11 @@ public class NPCEditForm extends javax.swing.JPanel implements CM3DRenderable {
 	 * an NPC that hands over the item on interaction (repeatable).
 	 */
 	private void addGiverTemplate(Zone zone) {
-		if (ZoneScriptAnalyzer.findGiveWrapper(zone.s) == null) {
-			ctrmap.Ui.error(this, "This zone's script has no give-item routine (120 of " + ctrmap.formats.codepatch.ZoneLimitPatch.BASE_ZONES + " vanilla zones have one).\nPick a zone that already gives an item, or use pk3DS to place items differently.", "Add item giver");
-			return;
-		}
 		GiverForm form = new GiverForm(Workspace.session(), reg, activePreviews, loadGameTextNames(NpcTemplates.gametextItemNames(Workspace.profile())));
 		if (!showForm(form.panel, "Add item giver")) {
 			return;
 		}
-		if (addGiver(zone, form.item(), form.count(), form.model(), viewportCentre.tile(), form.onceFlag()) != null) {
+		if (addGiver(zone, form.item(), form.count(), form.model(), templateTile(), form.onceFlag()) != null) {
 			finishNpcAdd(zone, true);
 		}
 	}
@@ -1162,8 +1186,15 @@ public class NPCEditForm extends javax.swing.JPanel implements CM3DRenderable {
 		}
 		int caseId;
 		try {
-			caseId = new ZoneScriptEdit(zone, "the give-item script")
-					.apply((measured, work, line) -> NpcTemplates.addItemGiverScript(measured, work, itemId, count, onceFlag), this::writeStoryFile);
+			ZoneScriptEdit edit = new ZoneScriptEdit(zone, "the give-item script");
+			zone.s.decompressThis();
+			if (ZoneScriptAnalyzer.findGiveWrapper(zone.s) == null) {
+				edit.injectGiveWrapperFrom(GiveWrapperInjector.donorFrom(Workspace.session()));
+			}
+			caseId = edit.apply((measured, work, line) -> NpcTemplates.addItemGiverScript(measured, work, itemId, count, onceFlag), this::writeStoryFile);
+		} catch (PawnClosure.Refused ex) {
+			ctrmap.Ui.error(this, ctrmap.util.Bytes.reason(ex), "Add item giver");
+			return null;
 		} catch (ZoneScriptEdit.Refused ex) {
 			ctrmap.Ui.error(this, ex.reason(), "Add item giver");
 			return null;
@@ -1206,10 +1237,11 @@ public class NPCEditForm extends javax.swing.JPanel implements CM3DRenderable {
 	 */
 	private void addChallengeTemplate(Zone zone) {
 		ChallengeForm form = new ChallengeForm(Workspace.session(), reg, activePreviews, loadGameTextNames(NpcTemplates.gametextTrainerNames(Workspace.profile())));
+		if (!FacilityScriptWizard.supportsBattlePoints(loadedZone.index(), zone)) form.withoutBattlePoints();
 		if (!showForm(form.panel, "Add battle challenge")) {
 			return;
 		}
-		if (addChallenge(zone, form.input(), viewportCentre.tile()) != null) {
+		if (addChallenge(zone, form.input(), templateTile()) != null) {
 			finishNpcAdd(zone, true);
 		}
 	}
@@ -1407,16 +1439,15 @@ public class NPCEditForm extends javax.swing.JPanel implements CM3DRenderable {
 	/**
 	 * "Give BP" template: an NPC that, when talked to, adds N Battle Points to
 	 * the player using the engine's own PlayerGetBP/PlayerSetBP natives (the
-	 * exact BP-grant frame the Battle Maison lobby uses). Works in any zone with
-	 * a script dispatch - no wrapper routine needed. Useful for facility rewards
-	 * and for testing BP-driven shops/facilities.
+	 * exact BP-grant frame the Battle Maison lobby uses). The template is offered
+	 * only for maps that load these functions.
 	 */
 	private void addGiveBpTemplate(Zone zone) {
 		GiveBpForm form = new GiveBpForm(Workspace.session(), reg, activePreviews);
 		if (!showForm(form.panel, "Add Give BP")) {
 			return;
 		}
-		if (addGiveBp(zone, form.amount(), form.model(), viewportCentre.tile(), form.onceFlag()) != null) {
+		if (addGiveBp(zone, form.amount(), form.model(), templateTile(), form.onceFlag()) != null) {
 			finishNpcAdd(zone, true);
 		}
 	}
@@ -1465,7 +1496,7 @@ public class NPCEditForm extends javax.swing.JPanel implements CM3DRenderable {
 			return;
 		}
 		if (addTrainer(zone, form.trainer(), form.model(), form.sight(), form.facing(), form.pair(),
-				viewportCentre.tile()) > 0) {
+				templateTile()) > 0) {
 			finishNpcAdd(zone, false);
 			repaintFrame();
 		}

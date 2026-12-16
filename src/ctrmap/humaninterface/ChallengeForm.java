@@ -85,6 +85,13 @@ public final class ChallengeForm {
 				+ "Each talk = one battle at the current streak. UNPROVEN IN-GAME - test it first.</html>"));
 	}
 
+	void withoutBattlePoints() {
+		for (JSpinner spinner : new JSpinner[]{bp, milestone, bonus}) {
+			spinner.setValue(0);
+			ctrmap.Ui.offer(spinner, "Battle Points are available on maps 448 and 517 and their copies.");
+		}
+	}
+
 	public ChallengeInput input() {
 		ChallengeInput in = new ChallengeInput();
 		in.trainerIds.addAll(trainerIds);

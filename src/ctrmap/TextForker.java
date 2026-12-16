@@ -18,14 +18,9 @@ import static ctrmap.util.LittleEndian.u16;
  * zone 534, so a line written for the new zone appeared in Sootopolis instead -
  * and nothing said so, because nothing knew.
  *
- * <p>THE COPY IS NOT BLANKED, and that is deliberate. A padding spare gets an
- * EMPTY map because a slot nobody asked for should open empty. Text is the
- * opposite case: the zone's SCRIPT cannot be forked - CTRMap does not manage
- * that archive at all - so every created zone runs the donor's events, and
- * those events ask for line numbers. An empty text file under a script that
- * asks for line 12 is a zone that misbehaves in game rather than one that is
- * merely blank. Copying keeps the pair consistent; independence is the goal
- * here, not emptiness.
+ * <p>A copied local script in ZO subfile 2 can reference any original line by index.
+ * Copying the whole text bank preserves every reference while allowing later edits
+ * to the new map without changing the original dialogue.
  *
  * <p>IT IS HANDED ITS SESSION rather than fetching the open one - the same rule
  * WorkspaceSessionTest holds every new class to, and it caught this one too. The

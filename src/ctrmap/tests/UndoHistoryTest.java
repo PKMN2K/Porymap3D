@@ -884,7 +884,8 @@ public class UndoHistoryTest {
 		ctrmap.formats.scripts.GFLPawnScript original = zone.s;
 		byte[] raw = zone.s.getScriptBytes();
 		zone.s.decompressThis();
-		check(!Arrays.equals(raw, zone.s.getScriptBytes()), "control: decompressing this script changes the bytes it would be saved as");
+		check(Arrays.equals(longCell(), raw) && Arrays.equals(raw, zone.s.getScriptBytes()),
+				"inspecting a noncanonical cell preserves the original compressed stream");
 		check(!h.settle() && !h.canUndo(), "a script decompressed to be read is no edit");
 		zone.s = new ctrmap.formats.scripts.GFLPawnScript(PawnHeaderTest.withOnePublic());
 		check(h.settle() && "the zone's script".equals(h.undoName()), "a script replaced - an NPC wizard's commit - is an edit: " + h.undoName());
@@ -895,7 +896,7 @@ public class UndoHistoryTest {
 
 	/**
 	 * A script whose one data cell is stored in two bytes - 0 as 80 00, a continuation byte the editor's
-	 * compressor never writes - so decompressed and saved again its bytes change though nothing it says does.
+	 * compressor never writes. A read-only inspection must keep this original encoding.
 	 */
 	static byte[] longCell() {
 		byte[] b = Arrays.copyOf(HandedGameTest.amx(), 0x40);

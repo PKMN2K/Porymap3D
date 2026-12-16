@@ -381,6 +381,9 @@ public abstract class AbstractGamefreakContainer {
 		}
 		File tmp = null;
 		try {
+			// On POSIX a writable parent permits renaming over a read-only file.
+			// Honour the protection before registering any part of the edit.
+			if (!f.canWrite()) throw new IOException("The file is read-only.");
 			//THE WHOLE CONTAINER, OR NONE OF IT. storeFile rebuilds the file from this buffer,
 			//so a short read here writes zeros over every subfile the user did NOT edit -
 			//the zone header, the region model, the collision - and reports a successful

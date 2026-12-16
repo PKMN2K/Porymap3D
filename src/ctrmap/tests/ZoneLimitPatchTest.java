@@ -2,6 +2,8 @@ package ctrmap.tests;
 
 import ctrmap.formats.codepatch.ZoneLimitPatch;
 import ctrmap.formats.codepatch.ZoneLimitPatch.Patch;
+import ctrmap.formats.codepatch.Ips;
+import ctrmap.util.LittleEndian;
 import java.io.File;
 import java.nio.file.Files;
 import java.util.Arrays;
@@ -18,6 +20,7 @@ import java.util.List;
 public class ZoneLimitPatchTest {
 
 	private static final String DEFAULT_CODE = "../code.bin";
+	private static final int ZONE_MASKS = 0x487d58, SHARED_MASKS = 0x487bd8;
 	private static int fails = 0;
 
 	public static void main(String[] args) throws Exception {
@@ -59,20 +62,22 @@ public class ZoneLimitPatchTest {
 
 		// 2. patch values for N=1 (M=540): master idx 540, size 540*0x38=0x7620, EN 541, bound 540
 		List<Patch> p = ZoneLimitPatch.patches(1);
-		checkEq(5, p.size(), "5 patch sites");
+		checkEq(12, p.size(), "5 layout words and 7 Pawn instructions");
 		checkBytes(p.get(0), 0x012bc0, new byte[]{(byte) 0x87, 0x1F, (byte) 0xA0, (byte) 0xE3}, "master idx -> mov r1,#0x21C(540)");
 		checkBytes(p.get(1), 0x2d9774, new byte[]{(byte) 0x87, 0x0F, 0x55, (byte) 0xE3}, "bound A -> cmp r5,#0x21C");
 		checkBytes(p.get(2), 0x2d99f8, new byte[]{(byte) 0x87, 0x0F, 0x56, (byte) 0xE3}, "bound B -> cmp r6,#0x21C");
 		checkBytes(p.get(3), 0x012c0c, new byte[]{0x20, 0x76, 0x00, 0x00}, "master size -> 0x7620 (540*0x38)");
 		checkBytes(p.get(4), 0x00eae0, new byte[]{0x1D, 0x02, 0x00, 0x00}, "EN idx -> 541");
 
-		// 3. IPS well-formed: 'PATCH' + 5*(3+2+4) + 'EOF' - built against an executable holding
+		// 3. IPS well-formed: layout, Pawn instructions and packed native table, built against an executable holding
 		// the stock words, which is the only kind it may be built against now (F046)
-		byte[] stock = stockCode();
+		byte[] stock = withStockSites(new byte[0]);
 		byte[] ips = ZoneLimitPatch.buildIPS(1, stock);
 		check("PATCH".equals(new String(ips, 0, 5, "ASCII")), "IPS starts with PATCH");
 		check("EOF".equals(new String(ips, ips.length - 3, 3, "ASCII")), "IPS ends with EOF");
-		checkEq(5 + 5 * 9 + 3, ips.length, "IPS length = 53");
+		checkEq(5 + 12 * 9 + 5 + 540 * 2 + 3, ips.length, "IPS includes one halfword per zone");
+		checkScriptBindings(stock);
+		checkDeployment(stock, ips);
 
 		// 3b. any other build is refused, naming the site - never patched blind (F046). One site
 		// differing is what another build's executable looks like from here.
@@ -96,7 +101,7 @@ public class ZoneLimitPatchTest {
 					java.nio.charset.StandardCharsets.UTF_8));
 			int verified = body.indexOf("ZoneLimitPatch.verify(code)");
 			int appended = body.indexOf("ZoneAppender.appendZones(realZones");
-			int built = body.indexOf("ZoneLimitPatch.buildIPS(res.patchZones, code)");
+			int built = body.indexOf("ZoneLimitPatch.buildIPS(res.patchZones, code");
 			check(verified >= 0 && appended > verified && built > appended,
 					"the dialog verifies code.bin, then appends, then builds the patch from it ("
 					+ verified + ", " + appended + ", " + built + ")");
@@ -138,18 +143,18 @@ public class ZoneLimitPatchTest {
 			byte[] code = Files.readAllBytes(codeFile.toPath());
 			try {
 				byte[] patched = ZoneLimitPatch.applyToCode(1, code);
-				check(true, "applyToCode(N=1) verified all 5 stock words against real code.bin");
+				checkScriptBindings(code);
 				// spot-check the patched words landed correctly
 				checkEq(0x87, patched[0x012bc0] & 0xFF, "patched master-idx low byte = 0x87");
 				checkEq(0x76, patched[0x012c0d] & 0xFF, "patched master-size high byte = 0x76");
 				checkEq(0x1D, patched[0x00eae0] & 0xFF, "patched EN-idx low byte = 0x1D");
-				// surgical: every changed byte lies inside one of the five 4-byte windows
+				// Every changed byte lies inside a word or the active part of the native table.
 				int diff = 0;
 				for (int i = 0; i < code.length; i++) {
 					if (code[i] != patched[i]) {
 						diff++;
-						boolean inWindow = false;
-						for (Patch pp : ZoneLimitPatch.patches(1)) {
+						boolean inWindow = i >= ZONE_MASKS && i < ZONE_MASKS + 2 * 540;
+						for (Patch pp : p) {
 							if (i >= pp.fileOffset && i < pp.fileOffset + 4) {
 								inWindow = true;
 								break;
@@ -158,7 +163,7 @@ public class ZoneLimitPatchTest {
 						check(inWindow, "changed byte 0x" + Integer.toHexString(i) + " is inside a patch window");
 					}
 				}
-				checkEq(6, diff, "N=1 changes exactly 6 bytes (the immediates/low bytes of the 5 sites)");
+				checkEq(588, diff, "N=1 on the measured build changes exactly 588 bytes");
 			} catch (IllegalStateException ex) {
 				fails++;
 				System.out.println("FAILURE: real code.bin stock-word mismatch: " + ex.getMessage());
@@ -176,13 +181,114 @@ public class ZoneLimitPatchTest {
 		}
 	}
 
-	/** An executable holding the stock word at every site and nothing anywhere else. */
-	private static byte[] stockCode() {
-		byte[] code = new byte[0x2E0000];
+	/** A synthetic checksum-matching pair of native tables and the two dispatch sites. */
+	static byte[] withStockSites(byte[] base) {
+		byte[] code = Arrays.copyOf(base, Math.max(base.length, ZONE_MASKS + 536 * 4));
 		for (Patch p : ZoneLimitPatch.patches(1)) {
 			System.arraycopy(p.original, 0, code, p.fileOffset, 4);
 		}
+		LittleEndian.putI32(code, 0x2ff6ec, 0x587d58);
+		LittleEndian.putI32(code, 0x2fb380, 0x587d58);
+		LittleEndian.putI32(code, 0x2fb390, 0x587bd8);
+		LittleEndian.putI32(code, 0x2fb2e8, 0x10810100);
+		LittleEndian.putI32(code, 0x2ff5b4, 0xe8910006);
+		for (int i = SHARED_MASKS; i < ZONE_MASKS + 536 * 4; i += 4) {
+			LittleEndian.putI32(code, i, 0x243);
+		}
+		setMasks(code, SHARED_MASKS, 0x247, 0);
+		setMasks(code, SHARED_MASKS, 0x24f, 84);
+		setMasks(code, SHARED_MASKS, 0x253, 63);
+		setMasks(code, SHARED_MASKS, 0x643, 15, 38, 46, 71, 73, 74, 75, 77, 81);
+		setMasks(code, SHARED_MASKS, 0x6c3, 72);
+		setMasks(code, ZONE_MASKS, 0x2c3, 24, 28, 30, 31, 41, 53, 65, 66, 67, 68, 359, 360, 361,
+				363, 365, 428, 429, 440, 443);
+		setMasks(code, ZONE_MASKS, 0x343, 448, 517, 520);
+		setMasks(code, ZONE_MASKS, 0x643, 34, 308, 354, 355, 356, 357, 358);
 		return code;
+	}
+
+	private static void setMasks(byte[] code, int at, int mask, int... ids) {
+		for (int id : ids) {
+			LittleEndian.putI32(code, at + 4 * id, mask);
+		}
+	}
+
+	private static void checkScriptBindings(byte[] code) {
+		byte[] original = code.clone();
+		byte[] patched = Ips.apply(code, ZoneLimitPatch.buildIPS(1, code));
+		check(Arrays.equals(patched, ZoneLimitPatch.applyToCode(1, code)), "IPS and direct patch agree");
+		checkEq(0xe286103c, LittleEndian.i32(patched, 0x2ff594), "address/size at r1 = state + 60");
+		checkEq(0xe8810120, LittleEndian.i32(patched, 0x2ff59c), "store pair through r1");
+		checkEq(0xe084c004, LittleEndian.i32(patched, 0x2ff5a0), "scale zone into r12");
+		checkEq(0xe19000bc, LittleEndian.i32(patched, 0x2ff5ac), "read halfword from r0+r12");
+		checkEq(0x008a0088, LittleEndian.i32(patched, 0x2fb2dc), "local event uses halfword stride");
+		checkEq(0xe08a0080, LittleEndian.i32(patched, 0x2fb378), "local fallback uses halfword stride");
+		checkEq(0xe1d000b0, LittleEndian.i32(patched, 0x2fb2ec), "common dispatch reads a halfword");
+		checkEq(0x10810100, LittleEndian.i32(patched, 0x2fb2e8), "shared event keeps full word stride");
+		for (int i = 0; i < 96; i++) {
+			checkEq(LittleEndian.i32(code, SHARED_MASKS + 4 * i), LittleEndian.u16(patched, SHARED_MASKS + 4 * i),
+					"shared script preserves libraries " + i);
+		}
+		for (int i = 0; i < 540; i++) {
+			checkEq(i < 536 ? LittleEndian.i32(code, ZONE_MASKS + 4 * i) : 0x243,
+					LittleEndian.u16(patched, ZONE_MASKS + 2 * i), "zone preserves libraries " + i);
+		}
+		byte[] master = new byte[1020 * 56];
+		for (int i = 0; i < 1020; i++) {
+			// Reverse the original tags so confusing an ID with a tag fails.
+			LittleEndian.putU16(master, i * 56 + 0x18, 700 - i % 536);
+		}
+		LittleEndian.putU16(master, 1019 * 56 + 0x18, 65535);
+		byte[] grown = ZoneLimitPatch.buildIPS(484, code, master);
+		check(Arrays.equals(grown, ZoneLimitPatch.forZoneCount(1020, code, master)), "rebuild retains donor bindings");
+		ZoneLimitPatch.verifyIPS(1020, grown);
+		ZoneLimitPatch.verifyIPS(1020, grown, master);
+		LittleEndian.putU16(master, 1019 * 56 + 0x18, 700 - 24);
+		check(refusal(() -> ZoneLimitPatch.verifyIPS(1020, grown, master)) != null, "changed template requires new patch");
+		byte[] largest = Ips.apply(code, grown);
+		for (int i = 0; i < 1020; i++) {
+			int expected = i == 1019 ? 0x243 : LittleEndian.i32(code, ZONE_MASKS + 4 * (i % 536));
+			checkEq(expected, LittleEndian.u16(largest, ZONE_MASKS + 2 * i), "template libraries for " + i);
+		}
+		checkEq(LittleEndian.i32(code, ZONE_MASKS + 2040), LittleEndian.i32(largest, ZONE_MASKS + 2040),
+				"maximum count stays inside allocated native table");
+		check(refusal(() -> ZoneLimitPatch.forZoneCount(540, code, master)) != null, "wrong master length refused");
+		for (int at : new int[]{0x2ff5ac, 0x2fb378, 0x2fb380, 0x2fb2e8, SHARED_MASKS + 2, ZONE_MASKS + 535 * 4}) {
+			patched = code.clone();
+			patched[at] ^= 1;
+			final byte[] changed = patched;
+			String refused = refusal(() -> ZoneLimitPatch.buildIPS(1, changed));
+			check(refused != null && refused.contains("Pawn"), "mismatched Pawn dependency refused at " + at);
+		}
+		check(Arrays.equals(code, original), "patch builders never mutate their input code");
+	}
+
+	private static void checkDeployment(byte[] code, byte[] ips) {
+		ZoneLimitPatch.verifyIPS(540, ips);
+		byte[] other = Ips.write(Arrays.asList(new int[]{0x1234, 2, 7, 8}));
+		ZoneLimitPatch.verifyIPS(540, Ips.merge(other, ips));
+		check(refusal(() -> ZoneLimitPatch.verifyIPS(544, ips)) != null, "stale count blocked");
+		check(refusal(() -> ZoneLimitPatch.verifyIPS(540, null)) != null, "missing patch blocked");
+		List<int[]> records = Ips.parse(ips);
+		byte[] legacy = Ips.write(records.subList(0, 5));
+		check(refusal(() -> ZoneLimitPatch.verifyIPS(540, legacy)) != null, "old layout-only patch blocked");
+		byte[] partial = Ips.write(records.subList(0, records.size() - 1));
+		check(refusal(() -> ZoneLimitPatch.verifyIPS(540, partial)) != null, "missing mask table blocked");
+		int[] masks = records.get(records.size() - 1);
+		masks[1]--;
+		check(refusal(() -> ZoneLimitPatch.verifyIPS(540, Ips.write(records))) != null, "one missing byte blocked");
+		masks[1]++;
+		for (int at : new int[]{0, 535, 536, 539}) {
+			masks[2 + at * 2] ^= 0x20;
+			check(refusal(() -> ZoneLimitPatch.verifyIPS(540, Ips.write(records))) != null, "bad mask blocked " + at);
+			masks[2 + at * 2] ^= 0x20;
+		}
+		records.add(Ips.record(0x2ff5ac, code, 0x2ff5ac, 4));
+		check(refusal(() -> ZoneLimitPatch.verifyIPS(540, Ips.write(records))) != null, "late override of loader blocked");
+		byte[] malformed = ips.clone();
+		malformed[8] = (byte) 0xff;
+		String refused = refusal(() -> ZoneLimitPatch.verifyIPS(540, malformed));
+		check(refused != null && refused.contains("Make zone-limit patch"), "invalid IPS prompts regeneration");
 	}
 
 	private interface Act {

@@ -98,7 +98,7 @@ public class MainframeActionGuardsTest {
 			ScratchGame.open(dump);
 			stockZoneDataReportsNoAddedZones();
 			theActionsThatNeedAZoneSayWhichTab();
-			facilitySetupRefusesAnAppendedZone();
+			facilitySetupRefusesAMissingZone();
 			facilitySetupOffersBothWaysAndActsOnNeitherUnasked();
 			theObjToolsDefaultToTheLoadedZonesRegion();
 			aClosedFormOrChooserStopsItsAction();
@@ -483,7 +483,7 @@ public class MainframeActionGuardsTest {
 		TestWindow.bindLoadedZone(null);
 		refuses("blankCanvasAction", "Blank map canvas: Load the zone first (Zone tab).");
 		refuses("resizeMapAction", "Resize map: Load the zone first (Zone tab).");
-		refuses("setupFacilityAction", "Set up Battle facility: Load the base zone to convert first (Zone tab).");
+		refuses("setupFacilityAction", "Set up Battle facility: Load the zone to convert first (Zone tab).");
 
 		//a panel with no zone selected is the same situation, and must read the
 		//same way: zoneIndex is -1 until the dropdown has been used
@@ -493,22 +493,12 @@ public class MainframeActionGuardsTest {
 		TestWindow.bindLoadedZone(lz);
 		check(lz.index() == -1 && lz.open() == null, "a fresh zone panel holds no zone");
 		refuses("blankCanvasAction", "Blank map canvas: Load the zone first (Zone tab).");
-		refuses("setupFacilityAction", "Set up Battle facility: Load the base zone to convert first (Zone tab).");
+		refuses("setupFacilityAction", "Set up Battle facility: Load the zone to convert first (Zone tab).");
 	}
 
-	/**
-	 * A facility cannot go in an appended zone, and the refusal must say why
-	 * and what to do instead.
-	 *
-	 * <p>This is the hardest-won fact in the project: zones past the stock 536
-	 * cannot run field scripts, so a facility built in one is a room the player
-	 * can walk into and nothing else. The refusal is the only place that
-	 * knowledge reaches the user, and it has to carry the bound (they need to
-	 * know which zones qualify) and the workaround (Empty zone on an unused
-	 * base zone), or it is just a no.
-	 */
-	static void facilitySetupRefusesAnAppendedZone() throws Exception {
-		System.out.println("--- a facility refuses an appended zone, and says where to put it instead");
+	/** An out-of-range index is stale, regardless of how many valid maps have been added. */
+	static void facilitySetupRefusesAMissingZone() throws Exception {
+		System.out.println("--- a facility needs an existing zone");
 		LoadedZone lz = new LoadedZone();
 		ZoneLoadingPanel pnl = new ZoneLoadingPanel(lz, TOOLS, EDITORS, ZONE_EDITORS, NAVI, () -> { }, () -> { }, UndoHistoryTest.overOneNumber(new int[]{0}), new ctrmap.humaninterface.SaveHistory(() -> java.util.Collections.<Object>emptyList()));
 		int baseZones = Workspace.getArchive(ArchiveType.ZONE_DATA).length - 2;
@@ -516,16 +506,7 @@ public class MainframeActionGuardsTest {
 		TestWindow.mZonePnl(pnl);
 		TestWindow.bindLoadedZone(lz);
 
-		List<String> said = record("setupFacilityAction");
-		check(said.size() == 1 && said.get(0).startsWith("Set up Battle facility: This is an appended zone (index "
-				+ lz.index() + ")"),
-				"an appended zone is refused by index: " + first(said));
-		check(said.size() == 1 && said.get(0).contains("cannot run field"),
-				"because appended zones cannot run scripts");
-		check(said.size() == 1 && said.get(0).contains("base zone (< " + baseZones + ")"),
-				"the bound is named so the user knows which zones qualify");
-		check(said.size() == 1 && said.get(0).contains("Empty zone"),
-				"and the workaround is named");
+		refuses("setupFacilityAction", "Set up Battle facility: Reload the map list and select an existing zone.");
 	}
 
 	/**

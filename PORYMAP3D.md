@@ -1,10 +1,33 @@
-# Porymap3D 0.3 · ORAS maps and trainer animations
+# Porymap3D 0.4 · ORAS maps, events and trainer animations
 
 Porymap3D is a Porymap-inspired desktop fork of CTRMap-F5. It edits an extracted copy of Pokémon Omega Ruby or Alpha Sapphire. The map list, movement palette, symbols and three practice maps are new in this fork. The 3D renderer, archive writers and terrain tools come from CTRMap-F5. This is an early build. No game files are included.
 
 ## Start on Windows
 
 Extract the entire Porymap3D folder. Keep the app and runtime folders beside Porymap3D.exe. Double-click the executable. The 64-bit Windows package includes Java. OpenGL 2 is needed for 3D views. You can use the 2D view without 3D acceleration.
+
+## Add a map to Omega Ruby
+
+1. Extract the Windows archive. Open **Porymap3D.exe → Open game** and advance to the game folder step. Choose **Import game**. Select a decrypted cartridge image (`.3ds`, `.cci`, `.cxi`) or a ZIP whose first file is that image. For a split ZIP keep every part together and select `.zip.001`. Give the project a new folder name.
+2. The importer copies the archives the editor needs, extracts the executable to `ExeFS/code.bin` and prepares a separate workspace. Keep the original game to play with the mod. If you already have a working copy of RomFS you can browse to it instead. The wizard can ask for your original decompressed executable or image when adding a map.
+3. Open a map from the list. Press **New Map** above the map. Enter a location name and choose **Blank canvas** or **Copy the template layout**. Each blank region is 40 × 40 tiles. A copy can keep the original NPCs, props, triggers, warps and local event scripts. Blank maps start with flat ground and no events. New encounter lists start empty.
+4. For an entrance, check **Connect**. Create a new warp on free ground or reuse a doorway. The review shows the two endpoints. Reusing a warp replaces its destination and can cut off access to the room it used to lead to. New exterior doors block a single tile. Leave the tile immediately south walkable and approach by moving north. A door event alone does not place a visible building. Add a landmark when painting the map.
+5. Choose **Review → Create and pack**. Packing writes pending edits into the working copy and updates `code.ips` in the workspace. There is no undo across a pack. The new map opens automatically. Use **Added maps** to find all new slots or search by number, for example `#536`.
+6. Use **Design map** to paint terrain, **Elevation** for local heights and **Properties** for map settings. Adjust NPCs, props and upper layers after changing the ground below them. Check the 3D preview. Where edited tiles have no exact material match, the editor infers the surface from their movement rules.
+7. Choose **Events** and select a tile. Use **New** to place a person, object, trigger or warp. Select the event and choose **Commands**, or use **Event scripts** on the map toolbar. Add **Show text**, or build a conditional sequence with flags, variables, items or trainer battles. Click **Compile & assign** to give that event its own local script case. The old case remains available. Use **Script source** for unsupported retail logic.
+8. Save, then choose **File → Deploy to emulator (mod)**. The matching workspace patch is preselected for expanded projects. Install both the changed RomFS archives and `exefs/code.ips` for the same game version. Fully restart the emulator. Test with a disposable save. For a project from an earlier version use **Make zone-limit patch** to regenerate the patch from its original executable. The older layout-only patch cannot run the new scripts reliably.
+
+### What remains shared
+
+Local code is stored inside each zone. The header's script tag helps the patch builder select compatible engine functions. Two maps can share a case number or header tag and execute different commands. Global flags, variables, trainer records and destinations still belong to the same game. Use distinct flag IDs for independent story progress. Changing global data can affect other maps.
+
+The game expects the zone table to end at a multiple of four. Starting at 536, **New Map** creates map 536 and blank, editable maps 537–539. The next batch starts at 540. Each batch uses four area IDs. A clean retail project has room for six complete batches with this workflow, less if you have made other private areas. Use the spare maps before allocating more. Other format limits, including free location names and memory for each script and its text, also apply.
+
+### Verification and compatibility
+
+The executable patch was tested with Omega Ruby USA Rev 2 in Azahar. The editor checks the executable before generating the patch. Other revisions, Alpha Sapphire and physical hardware have not been play-tested for expansion. Back up saves before enabling or removing mods. Restore the matching archives and patch together.
+
+An emulator test connected Littleroot (6) to New Littleroot (536) and then to a blank Open Field (540). Map 536 changed its second greeting using a flag. The NPC on 540 ran its own dialogue. Both return links worked, and map 6 ran its own greeting on return. The tests below create these fixtures on temporary copies. No test maps or game data ship in the application.
 
 ## Create a trainer animation
 
@@ -58,7 +81,7 @@ Practice maps contain only movement data. Choose **Design map → Copy practice 
 ## Edit an ORAS map
 
 1. Back up your extracted game. Use a separate working copy. File > Pack Workspace writes archives back into the selected RomFS. Some terrain operations also repack archives. Keep your original dump separate.
-2. Choose Open game or Ctrl+O. Select the extracted RomFS folder containing the a directory, then choose an empty workspace outside it. If you use pk3DS, close it before working on that copy and avoid editing the same archives in both at once.
+2. Choose Open game or Ctrl+O. Import an image or select the extracted RomFS folder containing the a directory, then choose an empty workspace outside it. If you use pk3DS, close it before working on that copy and avoid editing the same archives in both at once.
 3. Press Ctrl+F. Search by name or exact zone number, such as #5. Click a result or press Enter. If several zones share a map, make it independent before making changes meant for one zone.
 4. Use Inspect, Brush or Rectangle for movement rules. Changing a movement tile does not change the 3D ground. The top-down symbols are a legend. A tree symbol marks a blocked tile and does not place a tree model. Check Tile data for the raw bytes. The included ORAS palette describes 19 common combinations. Unknown values may have approximate colors.
 5. For visual work, use Terrain. Choose a brush or Buildings & decor. Review the preview with F3 and return to 2D with F2. Choose Apply to zone to commit the terrain preview. Ctrl+S alone does not apply terrain.
@@ -66,7 +89,7 @@ Practice maps contain only movement data. Choose **Design map → Copy practice 
 
 ## Scope
 
-The first target is ORAS. X/Y support inherited from CTRMap-F5 is limited to viewing and geometry. Generation 7 is unsupported. The Terrain painter works on one 40 × 40 region at a time. Appended zones beyond the original 536 have a known field-script limitation. Use existing zones for scripted content. Use the emulator to check the resulting gameplay in your destination zone.
+The first target is ORAS. X/Y support inherited from CTRMap-F5 is limited to viewing and geometry. Generation 7 is unsupported. The Terrain painter works on one 40 × 40 region at a time. Expansion requires the matching 0.4 executable patch and is verified on the Omega Ruby build described above. Use the emulator to check the resulting gameplay in your destination zone.
 
 ## Credits and source
 
@@ -80,4 +103,13 @@ After building the editor, run this command from the project folder. On Windows,
 
 ```sh
 java -ea -Xmx1536m -cp "build/classes:lib/*" ctrmap.tests.OrasLayoutRoundTrip /path/to/RomFS 6 --objects
+```
+
+
+Run these additional checks on a compatible retail project. The first tests both new maps and the connection to map 6. The other two check rollback, unused slots, new doorways and elevation after layout replacement.
+
+```sh
+java -ea -Xmx1536m -cp "build/classes:lib/*" ctrmap.tests.OrasMapWorkspaceRoundTrip /path/to/RomFS /path/to/ExeFS/code.bin
+java -ea -Xmx1536m -cp "build/classes:lib/*" ctrmap.tests.OrasNewMapGuards /path/to/RomFS /path/to/ExeFS/code.bin
+java -ea -Xmx1536m -cp "build/classes:lib/*" ctrmap.tests.OrasElevationRoundTrip /path/to/RomFS /path/to/ExeFS/code.bin
 ```

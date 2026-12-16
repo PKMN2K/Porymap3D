@@ -395,7 +395,6 @@ public class ZoneScriptAnalyzer {
 	 * retail trampoline. Null when the case does not exist or its target is
 	 * not a trampoline that calls a subroutine.
 	 */
-	@ctrmap.util.ForSuites("ORACLE: resolves the subroutine a dispatch case runs through retail's trampoline; the script suites follow what the templates wrote with it")
 	public static PawnInstruction findCaseSubEntry(GFLPawnScript script, int caseKey) {
 		Dispatch d = findDispatch(script);
 		if (d == null) {
@@ -535,7 +534,7 @@ public class ZoneScriptAnalyzer {
 	 * Locates the zone's give-item wrapper sub (the routine the vanilla
 	 * give-item call sites CALL): the first sub whose direct body calls the
 	 * bag-space-check native and whose call chain reaches the add-item
-	 * native. Present in 120 of the 536 pristine ORAS zones.
+	 * native without reading beyond the three arguments the caller supplies.
 	 *
 	 * @return the wrapper's PROC entry instruction, or null
 	 */
@@ -563,6 +562,18 @@ public class ZoneScriptAnalyzer {
 		int idx = script.instructions.indexOf(entry);
 		if (idx < 0) {
 			return false;
+		}
+		// Some retail story events also check the bag and add an item, but
+		// read additional parameters at frame offsets +24 and +32. Calling
+		// those with (item, count, mode) would read beyond the caller's frame.
+		int end = subBodyEnd(script, idx);
+		for (int i = idx + 1; i <= end; i++) {
+			PawnInstruction ins = script.instructions.get(i);
+			if ((ins.getCommand() == PawnInstruction.Commands.PUSH_P_S.ordinal()
+					|| ins.getCommand() == PawnInstruction.Commands.PUSH_S.ordinal())
+					&& ins.argumentCells.length > 0 && ins.argumentCells[0] > 20) {
+				return false;
+			}
 		}
 		return bodyUsesNative(script, idx, CHECK_ITEM_SPACE_NATIVE_HASH)
 				&& chainReachesNative(script, entry, ADD_ITEM_NATIVE_HASH);

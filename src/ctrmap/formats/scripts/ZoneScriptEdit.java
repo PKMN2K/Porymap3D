@@ -2,6 +2,7 @@ package ctrmap.formats.scripts;
 
 import ctrmap.formats.text.GFMessageFile;
 import ctrmap.formats.zone.Zone;
+import ctrmap.formats.zone.ZoneBudget;
 import java.io.IOException;
 import java.util.ArrayList;
 import java.util.List;
@@ -65,6 +66,7 @@ public final class ZoneScriptEdit {
 	private final String what;
 	private GFLPawnScript msgDonor;
 	private GFLPawnScript signDonor;
+	private GFLPawnScript itemDonor;
 	private GFMessageFile msg;
 	private int textID = -1;
 	private final List<String> lines = new ArrayList<>();
@@ -84,6 +86,12 @@ public final class ZoneScriptEdit {
 	/** Transplants the sign-display routine from donor when the zone's script has none. */
 	public ZoneScriptEdit injectSignWrapperFrom(GFLPawnScript donor) {
 		signDonor = donor;
+		return this;
+	}
+
+	/** Supply the game's standard item routine for an event on a map that lacks it. */
+	public ZoneScriptEdit injectGiveWrapperFrom(GFLPawnScript donor) {
+		itemDonor = donor;
 		return this;
 	}
 
@@ -152,10 +160,22 @@ public final class ZoneScriptEdit {
 				throw new Refused("Could not transplant the sign routine:\n" + ctrmap.util.Bytes.reason(ex));
 			}
 		}
+		if (itemDonor != null && ZoneScriptAnalyzer.findGiveWrapper(work) == null) {
+			try {
+				// Refresh the code/data boundary after any message routine just appended.
+				work.getScriptBytes();
+				GiveWrapperInjector.inject(measured, work, itemDonor);
+			} catch (RuntimeException ex) {
+				throw new Refused("Could not add the item routine:\n" + ctrmap.util.Bytes.reason(ex));
+			}
+		}
 		int firstNew = firstNewLine();
 		int caseId;
 		try {
 			caseId = surgery.addCase(measured, work, firstNew);
+			// Reject an oversized script before any dialogue is written or any link changes.
+			// Zone.store checks again with the final event list when the map is saved.
+			ZoneBudget.check(zone.file, zone.header.assembleData(), zone.entities.assembleData(), work.getScriptBytes());
 		} catch (RuntimeException ex) {
 			throw new Refused("Could not add " + what + ":\n" + ctrmap.util.Bytes.reason(ex));
 		}
@@ -164,6 +184,7 @@ public final class ZoneScriptEdit {
 				msg.addLine(line);
 			}
 			try {
+				ZoneBudget.checkStory(textID, msg.write().length);
 				store.store(textID, msg);
 			} catch (IOException | RuntimeException ex) {
 				//keep the cached story file consistent with disk; the zone's

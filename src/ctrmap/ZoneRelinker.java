@@ -12,7 +12,7 @@ import java.util.List;
 import java.util.Map;
 
 /**
- * Re-link a zone: point it back at a map, area, story text or script it shares with other zones - the one
+ * Re-link a zone: point it back at a map, area, story text or script tag it shares with other zones - the one
  * the game shipped with, or another zone's.
  *
  * <p>ASKED FOR ON 2026-09-11, in the owner's words: "add a feature to re-link/connect zones, if for any

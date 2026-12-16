@@ -15,10 +15,19 @@ public final class Selections {
 
 	/** Runs {@code onSelect} once per selection of {@code list}: never on the adjusting event a click sends first. */
 	public static void onSettled(javax.swing.JList<?> list, Runnable onSelect) {
-		list.addListSelectionListener(e -> {
+		list.addListSelectionListener(settled(onSelect));
+	}
+
+	/** Handles the row selection in a table the same way as a list selection. */
+	public static void onSettled(javax.swing.JTable table, Runnable onSelect) {
+		table.getSelectionModel().addListSelectionListener(settled(onSelect));
+	}
+
+	private static javax.swing.event.ListSelectionListener settled(Runnable onSelect) {
+		return e -> {
 			if (!e.getValueIsAdjusting()) {
 				onSelect.run();
 			}
-		});
+		};
 	}
 }

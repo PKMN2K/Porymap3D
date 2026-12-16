@@ -133,16 +133,12 @@ public final class PaintedCollision {
 		float base0 = baseFloor(baseY);
 		//floors from the filled ground, walls against the raw sample - see buildModel
 		float[][] yTop = new float[DIM][DIM];
-		float touchedTop = -Float.MAX_VALUE;
 		for (int ty = 0; ty < DIM; ty++) {
 			for (int tx = 0; tx < DIM; tx++) {
 				yTop[ty][tx] = floorYOf(ground[ty][tx], height[ty][tx], base0);
-				if (touched[ty][tx]) {
-					touchedTop = Math.max(touchedTop, yTop[ty][tx]);
-				}
 			}
 		}
-		float overheadY = touchedTop + 1.5f * STEP;
+		float overheadY = PaintedHeights.overheadY(touched, baseY, yTop);
 		GfColl template = null;
 		if (GfColl.isColl(donorColl)) {
 			template = new GfColl(donorColl);

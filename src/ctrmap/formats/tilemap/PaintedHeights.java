@@ -7,6 +7,7 @@ import static ctrmap.formats.tilemap.PaintedGeometry.NO_RAMP;
 import static ctrmap.formats.tilemap.PaintedGeometry.ORIGIN;
 import static ctrmap.formats.tilemap.PaintedGeometry.STEP;
 import static ctrmap.formats.tilemap.PaintedGeometry.TILE;
+import static ctrmap.formats.tilemap.PaintedGeometry.WATER_SINK;
 import static ctrmap.formats.tilemap.PaintedGeometry.edgeCorners;
 import static ctrmap.formats.tilemap.PaintedGeometry.lowCorner;
 
@@ -58,7 +59,7 @@ public final class PaintedHeights {
 	 *         rather than at a height the map itself gave them.
 	 */
 	public static int seedHeightsFromCollision(byte[] coll, byte[] tilemap, int[][] height) {
-		float[][] by = sampleBaseY(coll);
+		float[][] by = paintBaseY(coll, tilemap);
 		float[][] ground = nearestGround(by, walkableTiles(tilemap));
 		float base0 = baseFloor(by);
 		for (int ty = 0; ty < DIM; ty++) {
@@ -73,7 +74,7 @@ public final class PaintedHeights {
 	 *  tilemap + a level grid - the shared frame for floors, buildings, door
 	 *  props and warps. An unusable collision degrades to the plain level*STEP frame. */
 	public static float[][] floorYGrid(byte[] coll, byte[] tilemap, int[][] height) {
-		float[][] by = sampleBaseY(coll);
+		float[][] by = paintBaseY(coll, tilemap);
 		float[][] ground = nearestGround(by, walkableTiles(tilemap));
 		float base0 = baseFloor(by);
 		float[][] out = new float[DIM][DIM];
@@ -213,6 +214,36 @@ public final class PaintedHeights {
 		return baseY + (h - levelOf(baseY, base0)) * STEP;
 	}
 
+	/** Water collision already lies below the bank. Restore the bank height for
+	 * the painter's reference frame so repeat edits don't sink water again. */
+	static float[][] paintBaseY(byte[] collision, byte[] movement) {
+		float[][] y = sampleBaseY(collision);
+		if (movement == null || movement.length < 4 + DIM * DIM * 4) return y;
+		for (int row = 0; row < DIM; row++) {
+			for (int col = 0; col < DIM; col++) {
+				int pos = 4 + (row * DIM + col) * 4;
+				if (movement[pos + 2] == 0x1A && (movement[pos + 3] == 0x3D || movement[pos + 3] == 0x40)) {
+					y[row][col] += WATER_SINK;
+				}
+			}
+		}
+		return y;
+	}
+
+	/** Bridges and roofs sit above both the old and new ground. Looking only at
+	 * the target height would leave an old plateau floating after lowering it. */
+	static float overheadY(boolean[][] touched, float[][] baseY, float[][] yTop) {
+		float top = -Float.MAX_VALUE;
+		for (int row = 0; row < DIM; row++) {
+			for (int col = 0; col < DIM; col++) {
+				if (!touched[row][col]) continue;
+				top = Math.max(top, yTop[row][col]);
+				if (!Float.isNaN(baseY[row][col])) top = Math.max(top, baseY[row][col]);
+			}
+		}
+		return top + 1.5f * STEP;
+	}
+
 	/** Per-tile retail GROUND Y at the tile center (the LOWEST collision hit -
 	 *  overhead decks and stamped-building roofs must not count), NaN where none. */
 	public static float[][] sampleBaseY(byte[] donorColl) {
@@ -265,7 +296,12 @@ public final class PaintedHeights {
 		float wa = ((bz - cz) * (px - cx) + (cx - bx) * (pz - cz)) / d;
 		float wb = ((cz - az) * (px - cx) + (ax - cx) * (pz - cz)) / d;
 		float wc = 1f - wa - wb;
-		float eps = -0.02f;
+		// A clipped floor can span an entire cell. A 2% margin on a 720-unit
+		// triangle covers the centre of an adjacent tile, hiding a raised floor
+		// there on the next load. Cap the margin at that of a single tile.
+		float span = Math.max(Math.max(ax, Math.max(bx, cx)) - Math.min(ax, Math.min(bx, cx)),
+				Math.max(az, Math.max(bz, cz)) - Math.min(az, Math.min(bz, cz)));
+		float eps = -0.02f * TILE / Math.max(TILE, span);
 		if (wa < eps || wb < eps || wc < eps) {
 			return Float.NaN;
 		}

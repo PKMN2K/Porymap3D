@@ -10,10 +10,8 @@ import java.util.List;
 import static ctrmap.formats.containers.ContainerBytes.subfile;
 
 /**
- * Finds base zones (index &lt; 536) that are candidates to REPURPOSE for custom
- * content. This matters because appended zones (&gt;=536) cannot run field scripts
- * (a hardcoded engine limit - see oras-codebin-re), so interactive custom areas
- * (talking NPCs, signs, triggers) must live in a base slot.
+ * Finds existing base maps that could be repurposed without expanding the game.
+ * Added maps have their own local scripts and require a matching executable patch.
  *
  * <p>Signals used (none is a guarantee - the game also connects some zones by
  * walking/adjacency, which this cannot see, so the caller must VERIFY a pick
@@ -24,7 +22,7 @@ import static ctrmap.formats.containers.ContainerBytes.subfile;
  */
 public class ZoneRepurposeScanner {
 
-	/** Zones below this index run field scripts normally (the base game's zones). */
+	/** Number of maps in the original retail game. */
 	public static final int BASE_ZONES = ctrmap.formats.codepatch.ZoneLimitPatch.BASE_ZONES;
 
 	public static class Candidate {
@@ -68,8 +66,8 @@ public class ZoneRepurposeScanner {
 			}
 		}
 		StringBuilder sb = new StringBuilder();
-		sb.append("Base zones (index < " + ctrmap.formats.codepatch.ZoneLimitPatch.BASE_ZONES + ") CAN run scripts - build interactive custom areas\n");
-		sb.append("(talking NPCs, signs, triggers) here. Appended zones (" + ctrmap.formats.codepatch.ZoneLimitPatch.BASE_ZONES + "+) can't run scripts.\n\n");
+		sb.append("Reusing one of the original ").append(BASE_ZONES).append(" maps keeps the zone count unchanged.\n");
+		sb.append("New maps also support local events with the matching Omega Ruby code.ips patch.\n\n");
 		sb.append(t0).append(" SAFEST (placeholder/blank name, empty, no incoming warps),  ")
 		  .append(t1).append(" likely-free.\n\n");
 		if (!scan.unreadable.isEmpty()) {
@@ -92,8 +90,8 @@ public class ZoneRepurposeScanner {
 			String nm = c.name.length() > 25 ? c.name.substring(0, 25) : c.name;
 			sb.append(String.format("%-5d %-26s %-4d %-5d %-4d %s%n", c.index, nm, c.npcs, c.warpsOut, c.triggers, c.tierLabel()));
 		}
-		sb.append("\nWorkflow: pick a zone -> Empty zone -> Clone your template map into it\n");
-		sb.append("(keep 'own map' checked) -> Rename zone -> add your NPCs. Scripts will work.");
+		sb.append("\nAfter checking a slot, clone a template into it with its own map, rename it and add events.\n");
+		sb.append("Use New map to add a separate map without replacing a slot.");
 		return sb.toString();
 	}
 

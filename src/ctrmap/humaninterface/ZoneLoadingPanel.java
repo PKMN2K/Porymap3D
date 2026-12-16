@@ -1580,7 +1580,7 @@ public class ZoneLoadingPanel extends javax.swing.JPanel implements ZoneSaver, Z
 		final byte[] ips;
 		try {
 			ips = ctrmap.formats.codepatch.ZoneLimitPatch.forZoneCount(ZoneTables.zoneCount(zones),
-					java.nio.file.Files.readAllBytes(codeFile.toPath()));
+					java.nio.file.Files.readAllBytes(codeFile.toPath()), ctrmap.MasterTable.read(Workspace.session()).bytes());
 		} catch (IOException | IllegalStateException refused) {
 			CodeBinFile.forget();
 			ctrmap.Ui.error(this, "No zone-limit patch was made:\n" + ctrmap.util.Bytes.reason(refused),
@@ -2133,7 +2133,8 @@ public class ZoneLoadingPanel extends javax.swing.JPanel implements ZoneSaver, Z
 			}
 			//generate + save the paired code patch (same N drives both sides)
 			try {
-				byte[] ips = ctrmap.formats.codepatch.ZoneLimitPatch.buildIPS(res.patchZones, code);
+				byte[] ips = ctrmap.formats.codepatch.ZoneLimitPatch.buildIPS(res.patchZones, code,
+						java.nio.file.Files.readAllBytes(Workspace.session().staged(ArchiveType.ZONE_DATA, res.newZoneCount).toPath()));
 				savedIps = saveZoneLimitIps(ips) != null;
 			} catch (Exception ex) {
 				Logger.getLogger(ZoneLoadingPanel.class.getName()).log(Level.SEVERE, null, ex);

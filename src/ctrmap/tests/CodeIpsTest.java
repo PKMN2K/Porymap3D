@@ -73,10 +73,7 @@ public class CodeIpsTest {
 		byte[] code = ItemIconPatchTest.synthesize();
 		byte[] shop = ShopDataTest.madeCode(ShopData.FILE_OFFSET);
 		System.arraycopy(shop, 0x400000, code, 0x400000, shop.length - 0x400000);
-		for (ZoneLimitPatch.Patch p : ZoneLimitPatch.patches(1)) {
-			System.arraycopy(p.original, 0, code, p.fileOffset, 4);
-		}
-		return code;
+		return ZoneLimitPatchTest.withStockSites(code);
 	}
 
 	static void eachPatchOwnsWhatItWrites(byte[] code) {
@@ -97,8 +94,8 @@ public class CodeIpsTest {
 				inside &= owns(ZoneLimitPatch.owned(), rec[0] + k);
 			}
 		}
-		check(inside && written == span(ZoneLimitPatch.owned()) && written == 20,
-				"the zone-limit patch writes 20 bytes, every one inside the 5 words it owns, and owns no other");
+		check(inside && written == 12 * 4 + 540 * 2 && span(ZoneLimitPatch.owned()) == 12 * 4 + 1020 * 2,
+				"the zone-limit patch owns its 12 words and capacity for 1020 masks, and only writes active masks");
 		check(!overlap(ShopData.owned(), ItemIconTable.owned()) && !overlap(ShopData.owned(), ZoneLimitPatch.owned())
 				&& !overlap(ItemIconTable.owned(), ZoneLimitPatch.owned()),
 				"and no two patches own the same byte");
@@ -135,6 +132,9 @@ public class CodeIpsTest {
 				Arrays.copyOfRange(ZoneLimitPatch.applyToCode(8, code), 0x012bc0, 0x012bc4))
 				&& Arrays.equals(ShopData.read(again)[18], shops[18]) && ItemIconTable.read(again)[50] == icons[2],
 				"adding more zones replaces the zone-limit patch and keeps the shops and icons (it overwrote them)");
+		CodeIps.save(out, zoneIps, ZoneLimitPatch.owned(), ctrmap.WorkspaceUnit::touching);
+		check(Arrays.equals(all, Ips.apply(code, Files.readAllBytes(out.toPath()))),
+				"returning to fewer zones removes stale native masks and keeps the shops and icons");
 	}
 
 	static void anEditPutBackIsPutBackInTheFile(byte[] code, File out) throws Exception {

@@ -26,9 +26,13 @@ public class PaintCommitTest {
 	public static void main(String[] args) throws Exception {
 		String src = SourceSeamTest.stripComments(new String(Files.readAllBytes(
 				new File("src/ctrmap/MapPainter.java").toPath()), StandardCharsets.UTF_8));
-		String apply = CollisionReadTest.body(src, "public static String applyToZone(");
+		String terrain = CollisionReadTest.body(src, "public static String applyToZone(");
+		String elevation = CollisionReadTest.body(src, "static String compileElevation(");
+		check(terrain != null && terrain.contains("return apply(") && elevation != null && elevation.contains("return apply("),
+				"terrain and elevation use the same commit path");
+		String apply = CollisionReadTest.body(src, "private static String apply(");
 		check(apply != null && apply.contains("ensurePrivate(") && apply.contains("area.commit()")
-				&& apply.contains("could not write region"), "control: applyToZone is found, its fork, region writes and area commit in it");
+				&& apply.contains("could not write region"), "control: apply is found, its fork, region writes and area commit in it");
 		int begin = apply == null ? -1 : apply.indexOf("WorkspaceUnit.begin(");
 		int fork = apply == null ? -1 : apply.indexOf("ensurePrivate(");
 		int region = apply == null ? -1 : apply.indexOf("could not write region");
